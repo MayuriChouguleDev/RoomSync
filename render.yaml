@@ -1,0 +1,61 @@
+# FREE STUDENT/DEMO ONLY. Render free Postgres expires after 30 days.
+# Do not accept real payments or store sensitive ID documents on the demo.
+services:
+  - type: web
+    runtime: docker
+    name: roomsync-web
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: DB_HOST
+        fromDatabase:
+          name: roomsync-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: roomsync-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: roomsync-db
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: roomsync-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: roomsync-db
+          property: password
+      - key: DB_SSLMODE
+        value: prefer
+      - key: BIND_ADDRESS
+        value: 0.0.0.0
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: FORWARDED_HEADERS_STRATEGY
+        value: framework
+      - key: DEMO_ENABLED
+        value: "true"
+      - key: REQUIRE_EMAIL_VERIFICATION
+        value: "false"
+      - key: BILLING_MODE
+        value: test
+      - key: ML_TOKEN
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+databases:
+  - name: roomsync-db
+    region: singapore
+    plan: free
+    databaseName: roomsync
+    user: roomsync
+    ipAllowList: []

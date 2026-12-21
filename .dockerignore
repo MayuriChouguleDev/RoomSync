@@ -1,0 +1,12 @@
+.git
+.vscode
+.env
+.env.*
+data
+target
+runtime
+frontend/node_modules
+src/main/resources/static
+**/__pycache__
+*.zip
+*.log

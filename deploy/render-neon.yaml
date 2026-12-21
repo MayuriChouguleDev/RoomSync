@@ -1,0 +1,36 @@
+# Alternate Render web-only Blueprint for an external free PostgreSQL provider.
+# Create the Neon project yourself and add its JDBC URL, username and password using Render secrets.
+services:
+  - type: web
+    runtime: docker
+    name: roomsync-web
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: DB_JDBC_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: FORWARDED_HEADERS_STRATEGY
+        value: framework
+      - key: DEMO_ENABLED
+        value: "true"
+      - key: REQUIRE_EMAIL_VERIFICATION
+        value: "false"
+      - key: BILLING_MODE
+        value: test
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: ML_TOKEN
+        generateValue: true
