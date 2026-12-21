@@ -1,0 +1,11 @@
+/target/
+/data/
+/frontend/node_modules/
+/runtime/classes/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc

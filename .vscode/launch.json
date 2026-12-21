@@ -1,0 +1,1 @@
+{"version":"0.2.0","configurations":[{"type":"java","name":"Debug RoomSync","request":"launch","mainClass":"com.roomsync.RoomSyncApplication","projectName":"roomsync"}]}
