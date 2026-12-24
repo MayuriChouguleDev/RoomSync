@@ -73,7 +73,7 @@ def exercise(browser,mobile):
     for field,value in dict(title="Balcony room",area="Baner",city="Pune",rent="14500",maintenance="500",
             available="2027-05-01",description="Morning sunlight <img src=x onerror=window.untrustedMarkup=true>",houseRules="Quiet after ten").items():
         form.locator("[name="+field+"]").fill(value)
-    for i in [0,1,2,3,4,8]:
+    for i in range(10):
         form.locator(".facility-grid select").nth(i).select_option("included")
     form.locator("[name=furnishing]").select_option("Fully furnished")
     form.locator("[name=deposit]").fill("25000")
@@ -106,6 +106,9 @@ def exercise(browser,mobile):
     b.locator(".rent-pin:not(.here-pin)").first.click()
     expect(b.locator(".thumbs img")).to_have_count(2)
     b.get_by_text("How this home fits").wait_for()
+    included=b.locator("p").filter(has_text="Included").filter(has_text="Wardrobe")
+    for item in ["Washing machine","Water purifier","Refrigerator","Wi-Fi","Geyser","Parking","Kitchen appliances","Furniture","Bed","Wardrobe"]:
+        expect(included).to_contain_text(item)
     assert b.evaluate("document.documentElement.scrollWidth <= innerWidth")
     b.get_by_text("Morning sunlight <img",exact=False).wait_for()
     assert not b.evaluate("Boolean(window.untrustedMarkup)")

@@ -23,3 +23,7 @@
 A second WebSocket checks origin, active HTTP session and hello CSRF. Each relay frame requires an accepted unblocked peer. Server timers revoke stale links and clients clear media and location on disconnect. One active private socket per account is supported. Production requires a relay. Rounded property pins can still identify sparse locations. Moderators must reject addresses in listing text and photographs. Forward only sanitized error events. Rate limiting and socket state are process-local.
 
 The first public branch scan identified 10 critical and 9 high Java findings. This prompted migration to the Spring Boot 4 generation, retaining servlet sessions, JDBC and CSRF. Keep the vulnerability gate enabled even for advisories with no patch. See TEST_REPORT.md for the latest result. Deactivation does not erase historical records. Legal retention and destructive erasure tests remain open.
+
+## Dependency retest
+
+The [remediation run](https://github.com/MayuriChouguleDev/RoomSync/actions/runs/51617948587) passed the unchanged high and critical thresholds with zero matching findings for the OS and application jar. The first scan is retained as historical evidence. Continue scanning each release and keep independent security review, erasure and provider checks open.

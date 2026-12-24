@@ -6,6 +6,10 @@ Local tenant acceptance reached listing closure with a mobile-sized seeker and s
 
 The next phase is restricted staging. Verify real devices and independent networks, authenticated ingress, private storage recovery, mail, payment sandbox, tile quotas and alert delivery. Complete erasure, traffic and moderation reviews before any public decision. No public deployment is enabled by CI.
 
+## Verified release candidate
+
+Spring Boot 4.2.1 retains HTTP sessions. The local H2 and PostGIS suites each passed 23 tests. A Docker build, browser acceptance, local mail and dependency gates passed on [GitHub Actions](https://github.com/MayuriChouguleDev/RoomSync/actions/runs/51617948587). Trivy reported zero high or critical findings in the rebuilt image. Full application and infrastructure security sign-off remains open. The expanded local acceptance run confirmed ten facilities including wardrobe. See TEST_REPORT.md for test boundaries.
+
 ## Prior milestones
 
 Keep the Spring Boot JDBC application and migrate React JSX to TypeScript incrementally. Keep the existing Java matching engine as a baseline before expanding Python dependencies. Each phase requires passing regression tests and its own acceptance checks before the next starts.

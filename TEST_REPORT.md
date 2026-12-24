@@ -69,3 +69,11 @@ Outstanding tests include physical devices, denial and recovery across mobile op
 ## Dependency remediation
 
 After the first scan the project moved to Spring Boot 4.2.1, Jackson 3 and Tomcat 11 while preserving servlet authentication. Local H2 and PostGIS runs each passed 23 tests. Ten WorkflowTest methods use the selected database. Local mailbox verification passed again. The [second workflow](https://github.com/MayuriChouguleDev/RoomSync/actions/runs/51617541606) detected low room text contrast on Linux that Windows did not flag. The room text was darkened. Image scanning now runs independently of browser QA. A local Trivy run timed out downloading the Java analysis database. Use the remote scan result for the tested commit.
+
+## Release candidate evidence
+
+[GitHub Actions run 51617948587](https://github.com/MayuriChouguleDev/RoomSync/actions/runs/51617948587) passed both jobs on 4610465. This covers the React build and npm audit, H2 package, PostGIS integration tests, Python tests, Chrome workflow, local email and Docker build. The Trivy HIGH/CRITICAL table reported zero findings for Ubuntu and app/roomsync.jar. No severity exemption was added. This is a point-in-time dependency result.
+
+The local test now feeds Chrome a deterministic moving luminance pattern and checks actual incoming audio tracks and decoded video dimensions in both processes. Two consecutive local runs passed after the fixture change, followed by an expanded run asserting all ten included facilities in the mobile-sized detail view. Browser regression checks include denied GPS, a literal HTML payload, a SQL-like search string, HTTP 429, and axe WCAG 2.0/2.1 A and AA checks on room details and desktop conversation. No violations were reported in these two samples. This is partial coverage. Synthetic inputs cannot establish physical device or carrier reliability.
+
+Gitleaks scanned five commits through 4610465 with no findings. The PostGIS catalog contained rooms_nearby. The disposable test container and its generated password were removed. No external deployment or provider validation was performed.

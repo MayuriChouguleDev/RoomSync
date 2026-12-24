@@ -1233,7 +1233,7 @@ function App() {
                       room={r}
                       me={me}
                       onDetail={(r) => setModal({ kind: "room", r })}
-                      
+
                     />
                   ))}
               </div>
@@ -1397,7 +1397,7 @@ function App() {
                       room={r}
                       me={me}
                       onDetail={(r) => setModal({ kind: "room", r })}
-                      
+
                     />
                   ))}
                 </div>
