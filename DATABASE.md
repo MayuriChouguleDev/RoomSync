@@ -36,3 +36,7 @@ Run tests/plans.sql only with psql in rs_check as rs_test. The script inserts ne
 Database JPEG bytes remain authoritative. To opt into mirroring set PHOTO_VOLUME to an existing, private, writable directory on a mounted object volume supporting exclusive creation, read-after-write and deletion. Keep it outside static assets. MountedPhotos uses random keys and verifies full readback before commit. It discards new keys after rollback and retires old keys only after successful gallery replacement or clearing. A soft-deleted listing is hidden but retained. Never expose a public bucket.
 
 For existing photos, first rehearse on a restored snapshot. Record row, position, byte count and checksum in a private manifest. Stream copies in batches to new immutable keys, compare readbacks, then bind keys conditionally to the unchanged source rows. Audit missing and orphaned keys after crashes. Retain originals and restore-tested backups until explicit approval for any purge. No automatic historical backfill, physical retention worker or cloud SDK is enabled.
+
+## Visits and spatial deployment
+
+V10 adds visits, missed_calls and rounded pins. Enable PostGIS before PostgreSQL V11. Verify with SELECT indexdef FROM pg_indexes WHERE indexname='rooms_nearby'. If V11 ran without PostGIS, apply its index statement once under DBA change control after enabling the extension and restart. Preserve Flyway checksums. H2 uses distance math. Live GPS and call media have no database columns.

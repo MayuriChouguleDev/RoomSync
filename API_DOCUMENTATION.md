@@ -42,3 +42,13 @@ Example profile update
 Use only named categories in Preferences.jsx. match.factors contains label, weight, score and detail. Only display a percentage when match.scorable is true. See [matching](MATCHING.md).
 
 Connect to /api/inbox-events using same-origin WebSocket with the existing session. The server sends only the text refresh. Refetch the authorized inbox and open message page. Client text frames close the connection. Group chat polls separately.
+
+## Maps, visits and communication
+
+Paths below are relative to /api. Send the session cookie and include the configured origin and X-CSRF-Token on writes.
+
+- GET /rooms supports q, area, facility, maxRent, listedBy, offset and radius (1, 5 or 10 km). Pass X-Search-Lat and X-Search-Lng for proximity. Exclude these from logs. Listing writes take mapLat and mapLng together. distanceM uses a rounded pin.
+- GET /connections/{cid}/fit returns score, scorable, eligible, factors and conflicts for a pending or accepted participant.
+- GET /visits lists authorized history. POST /visits takes roomId, connectionId, starts (epoch milliseconds within 180 days) and mode IN_PERSON or VIDEO. PUT /visits/{id} takes current revision and action ACCEPT, DECLINE, CANCEL, RESCHEDULE (include starts) or ADDRESS (host only, omit address to revoke). Refresh on 409. Accepted slots occupy one hour.
+- GET /calls/{cid}/ice issues RTC configuration. GET /calls/missed lists recent calls. DELETE /calls/missed/{id} dismisses one for its recipient.
+- Open WSS /api/private-events with the exact app origin and session cookie. Send JSON with type hello and csrf, then wait for ready. Further frames carry type, cid and a UUID id per call or share. Use ring with video boolean, accept, offer/answer/ice with value and end. Location uses share with minutes 0, 15, 30 or 60. Wait for sharing before position frames with lat and lng. Send stop to revoke. Discard state on stopped, ended, disconnect or expiry. Never log payloads.

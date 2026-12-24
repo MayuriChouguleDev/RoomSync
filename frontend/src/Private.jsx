@@ -3,9 +3,20 @@ import {Phone,Video,MapPin} from "lucide-react";
 import {MapView} from "./Maps.jsx";
 
 function Media({stream,local=false}){
-  const ref=useRef(null);
-  useEffect(()=>{ref.current.srcObject=stream;return ()=>{if(ref.current)ref.current.srcObject=null}},[stream]);
-  return <video autoPlay playsInline muted={local} ref={ref} className={local?"self-view":"remote-view"}/>;
+  const ref=useRef(null),[blocked,setBlocked]=useState(false);
+  function play(){
+    ref.current?.play().then(()=>setBlocked(false)).catch(e=>{
+      if(e.name==="NotAllowedError")setBlocked(true);
+    });
+  }
+  useEffect(()=>{
+    const video=ref.current;
+    video.srcObject=stream;
+    play();
+    return ()=>{video.srcObject=null};
+  },[stream]);
+  return <><video autoPlay playsInline muted={local} ref={ref} className={local?"self-view":"remote-view"}/>
+    {blocked&&<button onClick={play}>Play call media</button>}</>;
 }
 const stamp=()=>crypto.randomUUID();
 export function usePrivate(me,csrf,api,connections,notify,enabled){
@@ -50,12 +61,16 @@ export function usePrivate(me,csrf,api,connections,notify,enabled){
     try{
       const config=await api("/calls/"+c.cid+"/ice");
       if(current.current!==c)return;
-      const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:c.video?{facingMode:"user"}:false});
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:c.video?{facingMode:"user",width:{ideal:640},height:{ideal:480},frameRate:{ideal:20}}:false});
       if(current.current!==c){stream.getTracks().forEach(t=>t.stop());return}
       c.stream=stream;
       const pc=c.pc=new RTCPeerConnection(config);
       stream.getTracks().forEach(track=>pc.addTrack(track,stream));
-      pc.ontrack=e=>display(c,{remote:e.streams[0]});
+      const remote=new MediaStream();
+      pc.ontrack=e=>{
+        remote.addTrack(e.track);
+        display(c,{remote});
+      };
       pc.onicecandidate=e=>{if(e.candidate&&current.current===c)send(c,"ice",{value:e.candidate})};
       pc.onconnectionstatechange=()=>{
         if(current.current!==c)return;

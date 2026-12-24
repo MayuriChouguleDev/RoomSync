@@ -1,5 +1,5 @@
 package com.roomsync;
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
 import java.net.URI;

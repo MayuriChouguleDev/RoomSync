@@ -55,3 +55,13 @@ Build frontend and package as described in DEPLOYMENT.md. Run mvn test with RS_T
 ## Remaining gates
 
 Follow SECURITY.md and IMPLEMENTATION_PLAN.md. External Resend, Razorpay, remote object storage, live deployment, hardware, Git history and provider tier availability are unverified. Full coverage of every form, multi-node delivery, large concurrent loads and signed-provider end-to-end checkout remain pending.
+
+## 24 December local and CI evidence
+
+A separate Chrome process for the 390 px seeker and desktop contexts for tenant and reviewer exercised moderated uploads, facilities, proximity, map to gallery, compatibility, accept, bidirectional chat, audio, decoded remote video, mute and camera controls, live coordinate changes, snapshot and stop, visit acceptance, address grant and revocation, filled listing and group chat. Test devices and coordinates were synthetic. The app and transport were real. Street tile requests were blocked. Earlier local repeats had intermittent video setup and frame timeouts. The first GitHub browser job passed.
+
+The initial Spring Boot 3.5.16 build passed 23 H2 and 23 PostGIS tests and three Python tests. Local mail verified issuance, throttling, verification, reset, revocation and replay. Docker built locally. The first [remote run](https://github.com/MayuriChouguleDev/RoomSync/actions/runs/51616140006) passed through Docker build and failed the Trivy gate. Both fetched Git commits and staged changes were scanned with Gitleaks. No findings were reported.
+
+Six independent H2 sessions completed 3,994 empty-list reads over 60 seconds with 26.54 ms p95 using tests/load_local.py. This does not measure populated PostgreSQL throughput. A custom pg_dump archive restored into a second disposable database using pg_restore --single-transaction --exit-on-error. Both had PostGIS 3.4, six rooms, three visits and seven GiST indexes across all schemas. No production recovery claim is made.
+
+Outstanding tests include physical devices, denial and recovery across mobile operating systems, cross-network relay, external mail, managed media retrieval, payment checkout and webhook delivery, real tile access, monitoring alerts, sustained populated load, full-screen accessibility and verified erasure.

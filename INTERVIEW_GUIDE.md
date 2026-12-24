@@ -97,7 +97,7 @@ Use this as a structure. Describe only work you can personally explain or demons
 - Does a concurrent map make WebSocketSession.sendMessage thread-safe? No. It protects map operations. Concurrent sends on one session still need coordination.
 - What does Sent mean? The server persisted the message. Read indicates an acknowledgement from a visible client. Neither proves that a person understood it.
 - How would horizontal scaling work? Future shared sessions, a distributed event bus and user-to-node routing. Account checks still belong on reads.
-- Why no WebRTC claim? Voice and video require separate signalling, consent, connectivity and relay testing. The refresh channel does not implement calls.
+- How are calls verified? Chrome processes exchange WebRTC streams using test devices. Relay-only connections on physical devices and separate networks still need testing.
 
 **Exercise.** Disconnect one tab, send three messages and reconnect. Verify ordered unique ids. Test blocked users with a socket already open.
 

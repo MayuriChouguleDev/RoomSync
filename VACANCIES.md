@@ -24,3 +24,7 @@ All routes below start with /api. Sign in with a session cookie. Use the csrf va
 An authorized member opening another user's listing records an aggregate detail open. Repeat opens count. This metric is for relative interest and may be inflated. Only the listing account receives the count in the ordinary listing feed. Use My listings to inspect capacity and availability and Messages to manage connection requests. This is an integrated owner workflow. No proof of ownership is implied.
 
 Listing review flags another active listing with the same city, neighbourhood, rent and case-insensitive title. The flag is a manual review cue. It cannot establish fraud. Profile content review is a separate member request. Administrators record a decision and reason. Editing the profile clears previous approval.
+
+## Meeting a prospective flatmate
+
+Choose a neighbourhood on the map or enter coordinates manually. Keep door numbers out of text and photos. Review compatibility in Messages. Connected seekers can propose a video tour or in-person slot from the room. Use Visits to respond or change time. Hosts can separately share or revoke the address. Editing a listing, replacing photos or changing availability clears address disclosures.

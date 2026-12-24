@@ -27,7 +27,8 @@ def go(page,label):
 def check_accessibility(page):
     script=Path("frontend/node_modules/axe-core/axe.min.js").read_text("utf8")
     result=page.evaluate("async () => {"+script+"\nreturn (await axe.run(document,{runOnly:['wcag2a','wcag2aa','wcag21a','wcag21aa']})).violations.map(x=>[x.id,x.nodes.length,x.nodes.map(n=>n.target[0])]);}")
-    print("Accessibility",result,flush=True)
+    assert not result,result
+    print("No axe violations in sampled view",flush=True)
 
 def account(browser,name,width):
     page=browser.new_page(viewport={"width":width,"height":900})
@@ -64,7 +65,7 @@ def exercise(browser,mobile):
     button(a,"Post vacancy")
     form=a.locator(".vacancy")
     for field,value in dict(title="Balcony room",area="Baner",city="Pune",rent="14500",maintenance="500",
-            available="2027-05-01",description="Morning sunlight",houseRules="Quiet after ten").items():
+            available="2027-05-01",description="Morning sunlight <img src=x onerror=window.untrustedMarkup=true>",houseRules="Quiet after ten").items():
         form.locator("[name="+field+"]").fill(value)
     for i in [0,1,2,3,4,8]:
         form.locator(".facility-grid select").nth(i).select_option("included")
@@ -88,6 +89,11 @@ def exercise(browser,mobile):
     b.get_by_placeholder("Search rooms or areas").fill("Baner")
     b.locator(".vac-filters select").first.select_option(label="Wi-Fi")
     button(b,"Explore map")
+    b.context.clear_permissions()
+    b.context.grant_permissions(["camera","microphone"])
+    button(b,"Use GPS nearby")
+    b.get_by_text("Location unavailable or denied",exact=False).wait_for()
+    b.context.grant_permissions(["geolocation","camera","microphone"])
     button(b,"Use GPS nearby")
     button(b,"1 km")
     b.get_by_text("About 0.2 km away",exact=False).wait_for()
@@ -95,6 +101,10 @@ def exercise(browser,mobile):
     expect(b.locator(".thumbs img")).to_have_count(2)
     b.get_by_text("How this home fits").wait_for()
     assert b.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    b.get_by_text("Morning sunlight <img",exact=False).wait_for()
+    assert not b.evaluate("Boolean(window.untrustedMarkup)")
+    response=b.request.get(url+"/api/rooms",params={"q":"' OR 1=1 --"})
+    assert response.ok and response.json()==[]
     check_accessibility(b)
     button(b,"Contact flatmate")
     go(a,"Messages")
@@ -116,7 +126,7 @@ def exercise(browser,mobile):
             page.locator(".call-panel").get_by_text("Connected",exact=True).wait_for(timeout=60000)
             page.wait_for_function("() => document.querySelector('.remote-view')?.srcObject?.getAudioTracks().some(t=>t.readyState==='live'&&!t.muted)")
             if mode=="Video call":
-                page.wait_for_function("() => document.querySelector('.remote-view')?.videoWidth>0",timeout=35000)
+                page.wait_for_function("() => document.querySelector('.remote-view')?.videoWidth>0",timeout=35000,polling=200)
         button(b,"Mute")
         button(b,"Unmute")
         if mode=="Video call":
@@ -182,6 +192,11 @@ def exercise(browser,mobile):
     assert b.evaluate("document.documentElement.scrollWidth <= innerWidth")
     button(a,"Remove")
     a.get_by_role("button",name="Invite Seeker").wait_for()
+    for _ in range(32):
+        response=b.request.post(url+"/api/auth/demo",headers={"Origin":url},data={})
+        if response.status==429:break
+        assert response.status==404
+    assert response.status==429
     assert not errors,errors
     print("Tenant, reviewer and mobile seeker passed")
 

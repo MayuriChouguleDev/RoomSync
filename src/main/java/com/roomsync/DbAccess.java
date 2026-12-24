@@ -44,13 +44,19 @@ public class DbAccess {
  public static String required(Map<String,Object> m,String key,int max){String x=Objects.toString(m.get(key),"").strip();if(x.isBlank()||x.length()>max)throw error(HttpStatus.BAD_REQUEST,"Invalid "+key);return x;}
  public static String optional(Map<String,Object> m,String key,int max){String x=Objects.toString(m.get(key),"").strip();if(x.length()>max)throw error(HttpStatus.BAD_REQUEST,"Invalid "+key);return x;}
  public static String password(Map<String,Object> m){String p=Objects.toString(m.get("password"),"");if(p.length()<8||p.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72)throw error(HttpStatus.BAD_REQUEST,"Password must have at least 8 characters and at most 72 UTF-8 bytes");return p;}
+ static final String ELIGIBLE_PEERS="""
+     JOIN accounts x ON x.id=c.sender JOIN accounts y ON y.id=c.receiver
+     WHERE c.status='ACCEPTED' AND (c.sender=? OR c.receiver=?)
+       AND x.state='ACTIVE' AND y.state='ACTIVE' AND x.role='USER' AND y.role='USER'
+       AND NOT x.guest AND NOT y.guest AND NOT x.sample AND NOT y.sample
+       AND ((x.email_verified AND y.email_verified) OR ?=FALSE)
+       AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id=c.sender AND b.target_id=c.receiver)
+         OR (b.user_id=c.receiver AND b.target_id=c.sender))
+     """;
  public long peer(long uid,long cid){
-   var c=first("SELECT sender,receiver FROM connections WHERE id=? AND (sender=? OR receiver=?) AND status='ACCEPTED'",cid,uid,uid);
-   long other=(long)c.get("sender")==uid?(long)c.get("receiver"):(long)c.get("sender");
-   if(settings.demo||!activePeer(other)||!activePeer(uid)||
-     db.queryForObject("SELECT COUNT(*) FROM blocks WHERE (user_id=? AND target_id=?) OR (user_id=? AND target_id=?)",Integer.class,uid,other,other,uid)>0)
-       throw error(HttpStatus.FORBIDDEN,"Connection unavailable");
-   return other;
+   if(settings.demo)throw error(HttpStatus.FORBIDDEN,"Connection unavailable");
+   var c=first("SELECT c.sender,c.receiver FROM connections c "+ELIGIBLE_PEERS+" AND c.id=?",uid,uid,settings.requireEmail,cid);
+   return (long)c.get("sender")==uid?(long)c.get("receiver"):(long)c.get("sender");
  }
  public boolean activePeer(long target){return db.queryForObject("SELECT COUNT(*) FROM accounts WHERE id=? AND state='ACTIVE' AND role='USER' AND sample=? AND guest=FALSE AND (email_verified=TRUE OR ?=FALSE)",Integer.class,target,settings.demo,settings.requireEmail)>0;}
 }

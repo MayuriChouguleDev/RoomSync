@@ -17,3 +17,9 @@
 3. Local rate counters and sessions do not coordinate across processes. Scaling requires shared sessions, centralized throttling and socket routing. Add session-expiry cleanup for idle sockets, load tests and anti-spam controls.
 4. Review moderation, consent, privacy rights, removal procedures and accessibility before launch. Blocked users may still share a pre-existing group. A block restricts group access and chat for the affected members, who may leave. Membership history and removed-member messages persist.
 5. Verify live provider delivery in authorized test environments. No public exposure, paid service, production migration or live charge has been authorized. Keep webhooks behind body-size and request limits.
+
+## Private communications audit
+
+A second WebSocket checks origin, active HTTP session and hello CSRF. Each relay frame requires an accepted unblocked peer. Server timers revoke stale links and clients clear media and location on disconnect. One active private socket per account is supported. Production requires a relay. Rounded property pins can still identify sparse locations. Moderators must reject addresses in listing text and photographs. Forward only sanitized error events. Rate limiting and socket state are process-local.
+
+The first public branch scan identified 10 critical and 9 high Java findings. This prompted migration to the Spring Boot 4 generation, retaining servlet sessions, JDBC and CSRF. Keep the vulnerability gate enabled even for advisories with no patch. See TEST_REPORT.md for the latest result. Deactivation does not erase historical records. Legal retention and destructive erasure tests remain open.

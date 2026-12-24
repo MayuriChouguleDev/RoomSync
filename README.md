@@ -2,7 +2,11 @@
 
 A full-stack, responsive flatmate discovery marketplace for India. A Java Spring Boot REST API and React UI handle accounts, listings, conversations, moderation and subscriptions; Java scores shared preferences and an optional Python model remains available for comparison; PostgreSQL persists cloud data.
 
-**Status:** hosting-ready student/demo release, not a verified production launch. No actual cloud resources, merchant account, paid charges or identity-provider integration are provisioned by this source package.
+**Status:** private evaluation build, not a verified production launch. No actual cloud resources, merchant account, paid charges or identity-provider integration are provisioned by this source package.
+
+## Current build
+
+Build the frontend before packaging Java. Generated bundles and runtime jars are excluded from Git. The app includes Leaflet discovery, GPS radius filtering, visits, WebRTC calls and temporary location sharing. See [launch operations](LAUNCH.md) and [test results](TEST_REPORT.md).
 
 ## Features
 

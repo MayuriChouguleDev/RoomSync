@@ -37,11 +37,12 @@ public class CallSettings {
     @GetMapping("/missed")
     public List<Map<String,Object>> missed(HttpSession session){
         long uid=access.id(session);
-        var calls=access.rows("SELECT id,connection_id,video,missed_at FROM missed_calls WHERE recipient=? ORDER BY id DESC LIMIT 25",uid);
-        return calls.stream().filter(c->{
-            try{access.peer(uid,(long)c.get("connectionId"));return true;}
-            catch(org.springframework.web.server.ResponseStatusException denied){return false;}
-        }).toList();
+        if(access.settings.demo)return List.of();
+        return access.rows("""
+            SELECT m.id,m.connection_id,m.video,m.missed_at FROM missed_calls m
+            JOIN connections c ON c.id=m.connection_id
+            """+DbAccess.ELIGIBLE_PEERS+" AND m.recipient=? ORDER BY m.id DESC LIMIT 25",
+            uid,uid,access.settings.requireEmail,uid);
     }
     @DeleteMapping("/missed/{id}")
     public void dismiss(@PathVariable long id,HttpServletRequest req){

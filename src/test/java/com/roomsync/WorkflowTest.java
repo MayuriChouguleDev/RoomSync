@@ -3,17 +3,17 @@ package com.roomsync;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.*;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.*;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 
 @SpringBootTest(properties={"roomsync.demo.enabled=false","roomsync.environment=development",
     "roomsync.admin.email=","roomsync.admin.password=","roomsync.mail.key=","roomsync.billing.mode=disabled",
@@ -39,7 +39,7 @@ class WorkflowTest {
     @Autowired CloudSettings settings;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean BillingService billing;
     record User(MockHttpSession session,long id,String token){}
-    JsonNode request(User user,MockHttpServletRequestBuilder req,Object body,int status) throws Exception {
+    JsonNode request(User user,AbstractMockHttpServletRequestBuilder<?> req,Object body,int status) throws Exception {
         if(user!=null)req.session(user.session).header("X-CSRF-Token",user.token);
         if(body!=null)req.contentType("application/json").content(json.writeValueAsBytes(body));
         var response=mvc.perform(req).andExpect(status().is(status)).andReturn().getResponse();
@@ -153,9 +153,9 @@ class WorkflowTest {
         long starts=System.currentTimeMillis()+86400000;
         var v=request(seeker,post("/api/visits"),Map.of("roomId",result.get("id"),"connectionId",id,"mode","IN_PERSON","starts",starts),200);
         String visit="/api/visits/"+v.get("id");
-        request(seeker,put(visit),Map.of("action","ACCEPT"),403);
-        request(admin,put(visit),Map.of("action","ACCEPT"),404);
-        request(host,put(visit),Map.of("action","ACCEPT"),200);
+        request(seeker,put(visit),Map.of("action","ACCEPT","revision",0),403);
+        request(admin,put(visit),Map.of("action","ACCEPT","revision",0),404);
+        request(host,put(visit),Map.of("action","ACCEPT","revision",0),200);
         request(seeker,put(visit),Map.of("action","ADDRESS","revision",1,"address","test"),403);
         request(host,put(visit),Map.of("action","ADDRESS","revision",1,"address","Private gate"),200);
         assertEquals("Private gate",request(seeker,get("/api/visits"),null,200).at("/0/address").asText());
@@ -357,11 +357,18 @@ class WorkflowTest {
         channel.handleTextMessage(from.ws,frame.apply("ring"));
         channel.handleTextMessage(to.ws,frame.apply("end"));
         assertEquals("ended",from.events.getLast());
+        channel.clock=java.time.Clock.offset(channel.clock,java.time.Duration.ofMinutes(1));
+        channel.handleTextMessage(from.ws,frame.apply("ring"));
+        channel.clock=java.time.Clock.offset(channel.clock,java.time.Duration.ofMinutes(1));
+        channel.sweep();
+        assertEquals(1,request(b,get("/api/calls/missed"),null,200).size());
+        assertTrue(request(other,get("/api/calls/missed"),null,200).isEmpty());
         request(b,post("/api/block/"+a.id),Map.of(),200);
+        assertTrue(request(b,get("/api/calls/missed"),null,200).isEmpty());
         channel.clock=java.time.Clock.offset(channel.clock,java.time.Duration.ofMinutes(1));
         channel.handleTextMessage(from.ws,frame.apply("ring"));
         channel.handleTextMessage(from.ws,frame.apply("share"));
-        assertEquals(1,Collections.frequency(to.events,"ring"));
+        assertEquals(2,Collections.frequency(to.events,"ring"));
         assertEquals("error",from.events.getLast());
     }
 }

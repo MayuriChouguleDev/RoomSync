@@ -85,3 +85,7 @@ sequenceDiagram
 ## Design trade-offs
 
 Constructor injection supplies dependencies. PhotoObjects is a storage port. MatchEngine is a pure scoring policy. DbAccess adapts JDBC rows and centralizes access checks. Spring transaction proxies surround controller writes. These separate some concerns, although ApiController still mixes orchestration and SQL. Extracting typed services and DTOs is preferable to splitting into microservices today.
+
+## Realtime boundaries
+
+Leaflet clusters the current result set. A single Spring process owns servlet sessions, private call and location state, and inbox sockets. JDBC persists visits and missed calls. WebRTC carries media directly in local tests and requires relay candidates in production. Restart terminates calls. Before adding replicas, share revocation and session state and design authenticated cross-node routing with expirations.

@@ -51,7 +51,7 @@ public class Visits {
             data.roomId,data.connectionId,uid,uid,future(data.starts),data.mode);
         notifyAfter(host);return Map.of("id",id);
     }
-    record Decision(String action,int revision,long starts,String address){}
+    record Decision(String action,int revision,Long starts,String address){}
     @PutMapping("/{id}") @Transactional
     public void change(@PathVariable long id,@RequestBody Decision data,HttpServletRequest req){
         a.csrf(req);long uid=a.id(req.getSession());
@@ -67,7 +67,7 @@ public class Visits {
         if(!"CANCEL".equals(data.action)&&(!Boolean.TRUE.equals(v.get("active"))||!"APPROVED".equals(v.get("reviewState"))))
             throw error(CONFLICT,"Listing unavailable");
         switch(data.action){
-            case "RESCHEDULE" -> {time=future(data.starts);by=uid;state="REQUESTED";}
+            case "RESCHEDULE" -> {time=future(data.starts==null?0:data.starts);by=uid;state="REQUESTED";}
             case "CANCEL" -> state="CANCELLED";
             case "ACCEPT","DECLINE" -> {
                 if(!pending||by==uid)throw error(FORBIDDEN,"Only the recipient can respond");

@@ -1,5 +1,13 @@
 # RoomSync implementation plan · 24 December 2026
 
+## Current release checkpoint
+
+Local tenant acceptance reached listing closure with a mobile-sized seeker and separate reviewer. This includes Leaflet, PostGIS discovery, compatibility before acceptance, chat, WebRTC, live and one-time GPS, visit approval and revocation. Earlier inventories below describe prior milestones. Use TEST_REPORT.md for current evidence and LAUNCH.md for setup and costs.
+
+The next phase is restricted staging. Verify real devices and independent networks, authenticated ingress, private storage recovery, mail, payment sandbox, tile quotas and alert delivery. Complete erasure, traffic and moderation reviews before any public decision. No public deployment is enabled by CI.
+
+## Prior milestones
+
 Keep the Spring Boot JDBC application and migrate React JSX to TypeScript incrementally. Keep the existing Java matching engine as a baseline before expanding Python dependencies. Each phase requires passing regression tests and its own acceptance checks before the next starts.
 
 ```mermaid
@@ -91,4 +99,4 @@ Other modified paths include pom.xml, application.properties, .env.example, fron
 1. **Release blockers.** Verify actual repository history and dependency safety, external transactional delivery, production secrets and proxy behaviour. Obtain legal and security review, validate retention, private storage and recovery, and keep public deployment and paid services gated.
 2. **High.** Connect and test the hosted billing callback in an approved test environment before offering paid plans. Validate webhook delivery and provider reconciliation. Review account abuse and moderation races. Establish shared sessions and distributed socket routing before horizontal scaling.
 3. **Medium.** Broaden accessibility and physical device coverage, implement full message text search, batch group queries, test aim-specific compatibility datasets, migrate legacy images only after checksum verification and add automated storage reconciliation.
-4. **Optional.** Plan consent-based calls and relay testing separately. No mandatory paid infrastructure is introduced.
+4. **Required.** Verify calls over the production relay and physical device location permissions before release.

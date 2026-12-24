@@ -1,6 +1,6 @@
 package com.roomsync;
 
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import jakarta.servlet.http.HttpSession;
 import java.util.*;
 import java.time.*;

@@ -2401,7 +2401,7 @@ img {
 
 /* Secondary text remains legible on the pale workspace surfaces. */
 .side-caption, .safe-card p, .breadcrumb, .top-search span, .page-heading p,
-.results-row span, .room-price small, .room-footer span, footer, footer button,
+.results-row span, .room-price small, .room-footer span, .app-shell footer, .app-shell footer button,
 .detail-meta div span, .chat-person small, .chat-safety, .message small, .info-note {
   color: #425d50;
   opacity: 1;
