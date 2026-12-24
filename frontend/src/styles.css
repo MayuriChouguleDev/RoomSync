@@ -2407,3 +2407,5 @@ img {
   opacity: 1;
 }
 .page-heading .eyebrow { color: #386349; }
+
+.room-content .muted.small, .room-content > p { color: #405949; }

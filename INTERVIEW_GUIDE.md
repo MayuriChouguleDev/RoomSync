@@ -192,11 +192,11 @@ Use this as a structure. Describe only work you can personally explain or demons
 
 **Exercise.** Follow DEPLOYMENT.md in a disposable cluster. Check rollout status and pod events. Restart the application, verify that the database persists and explain session loss.
 
-## 13. Git, GitHub and CI/CD ? new workflow, remote execution pending
+## 13. Git, GitHub and CI/CD ? new workflow, remote acceptance workflow
 
 **Problem.** Prevent untested or sensitive changes from reaching a public service.
 
-**Walkthrough.** This folder lacks .git metadata. The committed history, branch strategy and remote settings cannot be inferred. The proposed team process uses small feature branches, pull requests, review and required checks. .github/workflows/verify.yml builds assets, runs H2 and PostgreSQL tests, Python and browser tests and a local Docker build. It has read-only content permission and no publishing job.
+**Walkthrough.** The feature branch preserves origin/main history. Its first remote scan identified dependencies requiring an upgrade. The proposed team process uses small feature branches, pull requests, review and required checks. .github/workflows/verify.yml builds assets, runs H2 and PostgreSQL tests, Python and browser tests and a local Docker build. It has read-only content permission and no publishing job.
 
 **Questions**
 

@@ -41,6 +41,12 @@ def account(browser,name,width):
     page.on("console",lambda msg:print(msg.text[:120],flush=True) if msg.text.startswith("RTC:") else None)
     page.on("pageerror",lambda error:errors.append(error.stack or str(error)))
     page.set_default_timeout(12000)
+    page.add_init_script("""{
+        const NativePeer = window.RTCPeerConnection;
+        window.RTCPeerConnection = class extends NativePeer {
+            constructor(...args){super(...args); window.lastPeer=this}
+        }
+    }""")
     page.goto(url)
     if name!="reviewer":
         button(page,"New here? Create an account")
@@ -211,12 +217,26 @@ with open("target/browser-server.log","w") as log:
             except OSError:time.sleep(.5)
         else:raise RuntimeError("startup timeout")
         with sync_playwright() as p:
-            def launch():return p.chromium.launch(channel="chrome",headless=True,args=["--disable-accelerated-video-encode","--disable-accelerated-video-decode","--disable-background-timer-throttling","--use-fake-device-for-media-stream","--autoplay-policy=no-user-gesture-required"])
+            # A deterministic moving luminance pattern avoids platform virtual camera differences.
+            camera=Path("target/browser-input.y4m").resolve()
+            with camera.open("wb") as stream:
+                stream.write(b"YUV4MPEG2 W320 H240 F20:1 Ip A1:1 C420jpeg\n")
+                for i in range(40):
+                    row=bytes(32+(x+i*8)%192 for x in range(320))
+                    stream.write(b"FRAME\n"+row*240+bytes([128])*(320*120))
+            def launch():return p.chromium.launch(channel="chrome",headless=True,args=["--use-file-for-fake-video-capture="+str(camera),"--disable-accelerated-video-encode","--disable-accelerated-video-decode","--disable-background-timer-throttling","--use-fake-device-for-media-stream","--autoplay-policy=no-user-gesture-required"])
             browser,mobile=launch(),launch()
             try: exercise(browser,mobile)
             except Exception:
                 for ctx in browser.contexts+mobile.contexts:
-                    print(ctx.pages[0].locator("body").inner_text()[-550:])
+                    page=ctx.pages[0]
+                    print(page.locator("body").inner_text()[-550:])
+                    print(page.evaluate("""async () => {
+                        if(!window.lastPeer) return [];
+                        const stats=await lastPeer.getStats();
+                        return [...stats.values()].filter(x=>x.kind==="video"&&["media-source","inbound-rtp","outbound-rtp"].includes(x.type))
+                        .map(x=>[x.type,x.frames,x.framesEncoded,x.framesDecoded,x.packetsSent,x.packetsReceived,stats.get(x.codecId)?.mimeType])
+                    }"""))
                 raise
             finally:browser.close();mobile.close()
     finally:

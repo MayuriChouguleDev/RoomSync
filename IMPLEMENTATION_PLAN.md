@@ -61,7 +61,7 @@ flowchart LR
 
 - Email token verification and production settings were tested locally. External email delivery, real HTTPS proxy behaviour, device permissions, physical phones, Docker execution and cloud deployment remain unverified.
 - Flyway warns that PostgreSQL 18.4 and H2 2.3.232 exceed its tested versions. Use a supported PostgreSQL version or validate a Flyway upgrade before launch. Rehearse any legacy migration on a backup first. Storage must accommodate the copy of old gallery bytes.
-- No Git history was available to audit. No public deployment, paid service or live payment was activated. Run a full history and dependency scan before release.
+- The two fetched main commits passed Gitleaks. No public deployment, paid service or live payment was activated. Run a full history and dependency scan before release.
 - Session state and rate limits are per process. Plan shared infrastructure before scaling horizontally. Remote photo storage, data retention and external mail monitoring remain open. The current profile editor retains legacy defaults. Listing source and household information are self-declared.
 - The next development phase at that checkpoint was Phase 3. Separate hard constraints from scored preferences, track unanswered profile fields, validate ranking explanations and implement group formation.
 
@@ -81,7 +81,7 @@ The user?s advanced brief renumbered phases 3 to 14. This section is current. [T
 |---|---|---|
 | 3 Matching | Locally verified | MatchEngine, Preferences.jsx, V3. Mandatory filters, weights, consent to compare, category details and sparse-result handling. Java ranks a capped candidate set. Python retained offline. |
 | 4 Groups | Locally verified core | GroupController, Groups.jsx, V4. Mutual-connection invites, accept, decline, leader rights, limits, departure, budgets and chat. Group updates use refresh and polling. |
-| 5 Trust and communication | Locally verified core | InboxSocket, ApiController, V5. Private REST messages with WebSocket hints, unread/read, inbox search, discovery opt-out. Existing block/report controls. No WebRTC or document collection. |
+| 5 Trust and communication | Locally verified core | InboxSocket, ApiController, V5. Private REST messages with WebSocket hints, unread/read, inbox search, discovery opt-out. Existing block/report controls. WebRTC now runs through PrivateChannel. No identity document collection. |
 | 6 Portals | Integrated | AdminController, marketplace.jsx, V6. Audited profile content review, duplicate warning, listing engagement. Owners use My listings. No identity proof or independent fraud validation. |
 | 7 Billing | Local tests only | BillingController, BillingService, V7. Test-only checkout guard, receipt ownership, webhook replay and expiry. The hosted redirect has no automated browser callback integration with the new confirmation endpoint. Provider test-account exercise outstanding. |
 | 8 Email and storage | Local verification | CloudSettings, EmailService, RoomPhotoController, PhotoObjects, V8. Private dev mailbox and optional mounted object mirror. External delivery, historical backfill and cloud storage unverified. |
@@ -89,7 +89,7 @@ The user?s advanced brief renumbered phases 3 to 14. This section is current. [T
 | 10 UX | Core paths exercised | main.jsx, vacancies.css, Preferences.jsx and Groups.jsx. Search skeleton, focus styling, preferences, chat notifications and responsive controls. Full route and accessibility audit pending. |
 | 11 Automation | Local suites passed | WorkflowTest, MatchEngineTest, BillingTest, test-only Mockito config, tests/dev_mail.py and tests/vacancy_browser.py. |
 | 12 Containers | Locally verified | compose.yaml, k8s/local.yaml and kustomization.yaml. Docker Desktop, kind, internal Services, persistent claim, startup guard, restart and rolling update tested. No ingress or shared-state scaling. |
-| 13 CI and deployment | Prepared | .github/workflows/verify.yml, .gitignore and .dockerignore. Existing Render configurations reviewed. No Git metadata, remote CI, resource provisioning or public deployment. |
+| 13 CI and deployment | Prepared | .github/workflows/verify.yml, .gitignore and .dockerignore. Existing Render configurations reviewed. GitHub Actions now runs on the approved feature branch. No resource provisioning or public deployment. |
 | 14 Documentation | Delivered | README, DATABASE, VACANCIES, MATCHING, ARCHITECTURE, API_DOCUMENTATION, SECURITY, TEST_REPORT, DEPLOYMENT and INTERVIEW_GUIDE. |
 
 Other modified paths include pom.xml, application.properties, .env.example, frontend/vite.config.js, regenerated static assets, RoomPhotoAccessTest and DemoTest. This inventory is based on workspace changes rather than a Git diff.

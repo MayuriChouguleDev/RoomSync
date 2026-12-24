@@ -1,6 +1,6 @@
 # Implementation and verification report ? 24 December 2026
 
-## Results
+## Earlier baseline results (see latest evidence below)
 
 | Run | Observed result |
 |---|---|
@@ -65,3 +65,7 @@ The initial Spring Boot 3.5.16 build passed 23 H2 and 23 PostGIS tests and three
 Six independent H2 sessions completed 3,994 empty-list reads over 60 seconds with 26.54 ms p95 using tests/load_local.py. This does not measure populated PostgreSQL throughput. A custom pg_dump archive restored into a second disposable database using pg_restore --single-transaction --exit-on-error. Both had PostGIS 3.4, six rooms, three visits and seven GiST indexes across all schemas. No production recovery claim is made.
 
 Outstanding tests include physical devices, denial and recovery across mobile operating systems, cross-network relay, external mail, managed media retrieval, payment checkout and webhook delivery, real tile access, monitoring alerts, sustained populated load, full-screen accessibility and verified erasure.
+
+## Dependency remediation
+
+After the first scan the project moved to Spring Boot 4.2.1, Jackson 3 and Tomcat 11 while preserving servlet authentication. Local H2 and PostGIS runs each passed 23 tests. Ten WorkflowTest methods use the selected database. Local mailbox verification passed again. The [second workflow](https://github.com/MayuriChouguleDev/RoomSync/actions/runs/51617541606) detected low room text contrast on Linux that Windows did not flag. The room text was darkened. Image scanning now runs independently of browser QA. A local Trivy run timed out downloading the Java analysis database. Use the remote scan result for the tested commit.
