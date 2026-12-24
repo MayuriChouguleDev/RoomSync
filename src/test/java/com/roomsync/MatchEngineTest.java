@@ -27,7 +27,7 @@ class MatchEngineTest {
     var result = MatchEngine.compare(base(), base());
     assertEquals(100, result.score());
     assertTrue(result.eligible());
-    assertEquals(8, result.factors().size());
+    assertEquals(9, result.factors().size());
   }
 
   @Test
@@ -53,5 +53,28 @@ class MatchEngineTest {
     other.put("sleep", "Night owl");
     assertTrue(MatchEngine.compare(base(), other).eligible());
     assertEquals(98, MatchEngine.compare(base(), other).score());
+  }
+
+  @Test void missingAndStrict(){
+    var a=base();var b=base();
+    b.put("confirmed",false);
+    assertFalse(MatchEngine.compare(a,b).scorable());
+    a.put("mandatory","hours");
+    assertFalse(MatchEngine.compare(b,a).eligible());
+    b.put("confirmed",true);
+    a.put("hours","Day");b.put("hours","Day");
+    assertTrue(MatchEngine.compare(a,b).eligible());
+    b.put("hours","Night");
+    assertFalse(MatchEngine.compare(a,b).eligible());
+  }
+  @Test void weightsAndIdentity(){
+    var a=base();var b=base();
+    b.put("name","Anything");b.put("age",80);
+    assertEquals(100,MatchEngine.compare(a,b).score());
+    a.put("remote","Office");b.put("remote","Home");
+    int before=MatchEngine.compare(a,b).score();
+    a.put("priority","remote");
+    assertTrue(MatchEngine.compare(a,b).score()<before);
+    assertEquals(MatchEngine.compare(a,b),MatchEngine.compare(a,b));
   }
 }

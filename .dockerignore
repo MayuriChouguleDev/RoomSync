@@ -10,3 +10,10 @@ src/main/resources/static
 **/__pycache__
 *.zip
 *.log
+
+**/.env*
+*.dump
+*.key
+*.pem
+k8s
+.github

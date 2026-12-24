@@ -37,7 +37,28 @@ public class BillingController{
  }
  @PostMapping("/demo")@Transactional public Map<String,Object> demo(@RequestBody Map<String,Object> m,HttpServletRequest r){a.csrf(r);long uid=a.id(r.getSession());if(!config.demo||!guest(uid))throw DbAccess.error(HttpStatus.FORBIDDEN,"Demo subscriptions are only for sample workspaces");String plan=DbAccess.required(m,"plan",12);if(!Set.of("PLUS","PRO").contains(plan))throw DbAccess.error(HttpStatus.BAD_REQUEST,"Invalid plan");a.db.update("UPDATE subscriptions SET status='CANCELLED' WHERE user_id=? AND provider='demo'",uid);a.db.update("INSERT INTO subscriptions(user_id,plan_code,provider,status,amount_paise,period_end) VALUES(?,?,'demo','ACTIVE',0,?)",uid,plan,Timestamp.from(Instant.now().plus(Duration.ofDays(30))));return status(r.getSession());}
  @PostMapping("/refresh")@Transactional public Map<String,Object> refresh(HttpServletRequest r){a.csrf(r);long uid=a.id(r.getSession());if(config.billingReady()&&!guest(uid)){for(var p:a.rows("SELECT * FROM subscriptions WHERE user_id=? AND provider=? AND status IN ('PENDING','ACTIVE','CANCEL_AT_END','HALTED') ORDER BY id DESC FETCH FIRST 5 ROWS ONLY",uid,b.provider()))b.updateFromProvider(p,b.providerCall("GET","/subscriptions/"+p.get("providerSubscriptionId"),null));}return status(r.getSession());}
- @PostMapping("/cancel/{id}")@Transactional public Map<String,Object> cancel(@PathVariable long id,HttpServletRequest r){a.csrf(r);long uid=a.id(r.getSession());var p=a.first("SELECT * FROM subscriptions WHERE id=? AND user_id=? AND provider=?",id,uid,mode(uid));if(guest(uid)){a.db.update("UPDATE subscriptions SET status='CANCELLED' WHERE id=?",id);return status(r.getSession());}if(!Set.of("ACTIVE","PENDING","HALTED").contains(p.get("status")))throw DbAccess.error(HttpStatus.CONFLICT,"This subscription cannot be cancelled here.");boolean atEnd="ACTIVE".equals(p.get("status"));var remote=b.providerCall("POST","/subscriptions/"+p.get("providerSubscriptionId")+"/cancel",Map.of("cancel_at_cycle_end",atEnd?1:0));b.updateFromProvider(p,remote);if(atEnd&&"active".equals(remote.path("status").asText()))a.db.update("UPDATE subscriptions SET status='CANCEL_AT_END' WHERE id=?",id);return status(r.getSession());}
+ @PostMapping("/cancel/{id}")@Transactional public Map<String,Object> cancel(@PathVariable long id,HttpServletRequest r){a.csrf(r);long uid=a.id(r.getSession());var p=a.first("SELECT * FROM subscriptions WHERE id=? AND user_id=? AND provider=? FOR UPDATE",id,uid,mode(uid));if(guest(uid)){a.db.update("UPDATE subscriptions SET status='CANCELLED' WHERE id=?",id);return status(r.getSession());}if(!Set.of("ACTIVE","PENDING","HALTED").contains(p.get("status")))throw DbAccess.error(HttpStatus.CONFLICT,"This subscription cannot be cancelled here.");boolean atEnd="ACTIVE".equals(p.get("status"));var remote=b.providerCall("POST","/subscriptions/"+p.get("providerSubscriptionId")+"/cancel",Map.of("cancel_at_cycle_end",atEnd?1:0));b.updateFromProvider(p,remote);if(atEnd&&"active".equals(remote.path("status").asText()))a.db.update("UPDATE subscriptions SET status='CANCEL_AT_END' WHERE id=?",id);return status(r.getSession());}
+ @PostMapping("/confirm/{id}") @Transactional
+ public Map<String,Object> confirm(@PathVariable long id,@RequestBody Map<String,Object> data,HttpServletRequest request){
+    a.csrf(request);
+    long uid=a.id(request.getSession());
+    if(!config.billingReady()||guest(uid))throw DbAccess.error(HttpStatus.FORBIDDEN,"Checkout disabled");
+    var row=a.first("SELECT provider_subscription_id FROM subscriptions WHERE id=? AND user_id=? AND provider=? FOR UPDATE",id,uid,b.provider());
+    String payment=DbAccess.required(data,"razorpay_payment_id",100);
+    String signature=DbAccess.required(data,"razorpay_signature",128);
+    if(!payment.matches("pay_[A-Za-z0-9]+")||!BillingService.verifySignature(payment+"|"+row.get("providerSubscriptionId"),signature,config.billingSecret))
+      throw DbAccess.error(HttpStatus.FORBIDDEN,"Invalid checkout response");
+    var previous=a.rows("SELECT subscription_id FROM payment_receipts WHERE payment_id=?",payment);
+    if(previous.isEmpty())a.db.update("INSERT INTO payment_receipts(payment_id,subscription_id) VALUES(?,?)",payment,id);
+    else if(!previous.getFirst().get("subscriptionId").equals(id))throw DbAccess.error(HttpStatus.CONFLICT,"Receipt already bound");
+    return a.first("SELECT payment_id,verified_at FROM payment_receipts WHERE payment_id=?",payment);
+ }
+
+ @GetMapping("/receipts")
+ public List<Map<String,Object>> receipts(HttpSession session){
+    return a.rows("SELECT p.payment_id,p.verified_at,s.plan_code FROM payment_receipts p JOIN subscriptions s ON p.subscription_id=s.id WHERE s.user_id=? AND s.provider=? ORDER BY p.verified_at DESC LIMIT 100",a.id(session),b.provider());
+ }
+
  @PostMapping("/webhook")@Transactional public Map<String,Object> webhook(@RequestBody String raw,@RequestHeader(value="X-Razorpay-Signature",required=false)String signature,@RequestHeader(value="X-Razorpay-Event-Id",required=false)String eventId)throws Exception{
     if(raw.length()>500000||!config.billingReady()||!BillingService.verifySignature(raw,signature,config.webhookSecret))throw DbAccess.error(HttpStatus.FORBIDDEN,"Invalid webhook signature");
     JsonNode event=json.readTree(raw);String type=event.path("event").asText(),sid=event.path("payload").path("subscription").path("entity").path("id").asText();

@@ -21,16 +21,26 @@ public class EmailService{
  private static String hash(String s){try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));}catch(Exception e){throw new IllegalStateException(e);}}
  public void issue(long uid,String email,String purpose){
    if(!config.mailReady())return;
+   access.db.queryForObject("SELECT id FROM accounts WHERE id=? FOR UPDATE",Long.class,uid);
+   if(access.db.queryForObject("SELECT COUNT(*) FROM account_tokens WHERE user_id=? AND purpose=? AND issued_at>?",Integer.class,
+       uid,purpose,Timestamp.from(Instant.now().minusSeconds(60)))>0)return;
    byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);String token=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
    access.db.update("UPDATE account_tokens SET used=TRUE WHERE user_id=? AND purpose=?",uid,purpose);
    access.db.update("INSERT INTO account_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,?,?)",hash(token),uid,purpose,Timestamp.from(Instant.now().plus(Duration.ofMinutes(purpose.equals("VERIFY")?1440:30))));
    String link=config.publicUrl.replaceAll("/$","")+"/?"+(purpose.equals("VERIFY")?"verify":"reset")+"="+token;
    String subject=purpose.equals("VERIFY")?"Verify your RoomSync email":"Reset your RoomSync password";
    try{
+      if(config.mailbox){
+        var dir=java.nio.file.Files.createDirectories(java.nio.file.Path.of("data","dev-mail"));
+        java.nio.file.Files.writeString(dir.resolve(UUID.randomUUID()+".txt"),email+System.lineSeparator()+link,
+            java.nio.file.StandardOpenOption.CREATE_NEW);
+        return;
+      }
       var req=HttpRequest.newBuilder(URI.create("https://api.resend.com/emails")).timeout(Duration.ofSeconds(8)).header("Authorization","Bearer "+config.mailKey).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("from",config.mailSender,"to",List.of(email),"subject",subject,"text",subject+"\n\n"+link+"\n\nIf you did not request this, ignore this email.")))).build();
       var result=http.send(req,HttpResponse.BodyHandlers.discarding());
-      if(result.statusCode()/100!=2)LoggerFactory.getLogger(EmailService.class).warn("Transactional email provider returned status {}",result.statusCode());
-   }catch(Exception e){LoggerFactory.getLogger(EmailService.class).warn("Transactional email could not be delivered");}
+      if(result.statusCode()/100!=2)throw new java.io.IOException();
+   }catch(Exception e){LoggerFactory.getLogger(EmailService.class).warn("Transactional email could not be delivered");
+      if("VERIFY".equals(purpose))throw DbAccess.error(HttpStatus.SERVICE_UNAVAILABLE,"Verification email unavailable. Try again later.");}
  }
  public long consume(String token,String purpose){
    if(token.length()>150||token.isBlank())throw DbAccess.error(HttpStatus.BAD_REQUEST,"Invalid or expired link");

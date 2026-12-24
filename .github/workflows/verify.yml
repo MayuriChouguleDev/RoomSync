@@ -1,0 +1,37 @@
+name: RoomSync acceptance
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21', cache: maven}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm, cache-dependency-path: frontend/package-lock.json}
+      - run: npm ci && npm run build
+        working-directory: frontend
+      - run: npm audit --audit-level=high
+        working-directory: frontend
+      - run: mvn -B package
+      - name: Run PostgreSQL integration suite
+        run: |
+          export RS_TEST_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$RS_TEST_PASSWORD"
+          docker run -d --name rs-test -p 127.0.0.1:15483:5432 -e POSTGRES_DB=rs_check -e POSTGRES_USER=rs_test -e POSTGRES_PASSWORD="$RS_TEST_PASSWORD" postgis/postgis:16-3.4
+          for i in {1..40}; do docker exec rs-test pg_isready -U rs_test -d rs_check && break || sleep 2; done
+          mvn -B test
+      - run: python -m unittest
+        working-directory: ml-service
+      - run: python -m pip install playwright && python tests/vacancy_browser.py
+      - run: python tests/dev_mail.py
+      - run: docker build -t roomsync:ci .
+      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: roomsync:ci
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: false

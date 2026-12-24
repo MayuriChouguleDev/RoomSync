@@ -1,0 +1,49 @@
+.vacancy fieldset,.intent{border:0;padding:0;min-width:0;margin:0 0 24px}
+.vacancy legend,.intent legend{font-weight:700;font-size:1.05rem;margin:0 0 14px;color:#183c34;display:flex;align-items:center;gap:9px}
+.vacancy fieldset+fieldset{border-top:1px solid #e0e6df;padding-top:16px}
+.vacancy .field,.intent label{margin:10px 0;min-width:0}
+.vacancy .form-grid{gap:2px 14px}
+.intent{grid-column:1/-1}
+.intent label,.source-choice label{display:flex;gap:9px;align-items:center;font-size:.92rem;cursor:pointer}
+.intent input,.source-choice input,.vacancy input[type=checkbox]{width:17px;height:17px;accent-color:#215746}
+.source-choice,.vac-tabs,.vac-actions,.thumbs{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.source-choice label,.vac-tabs button{background:#f1f5ee;color:#29453b;border:1px solid #d6e0d5;border-radius:14px;padding:12px 16px;font-weight:600}
+.source-choice label:has(:checked),.vac-tabs button[aria-pressed=true]{background:#193e34;color:white}
+.facility-grid,.vac-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.facility-grid label,.vac-filters label{display:grid;font-size:.82rem;font-weight:600;gap:6px}
+.facility-grid select,.vac-filters select,.vac-filters input{width:100%;min-width:0;background:white;border:1px solid #dbe1db;border-radius:10px;padding:10px;color:#1d392f;font:inherit}
+.vac-filters{grid-template-columns:repeat(3,minmax(0,1fr)) auto;align-items:end;background:white;padding:16px;border-radius:18px;margin-bottom:12px}
+.vac-filters button{min-height:40px}
+.gallery .detail-room-image{width:100%;margin:0;border-radius:16px;object-fit:contain;background:#eef2ec;max-height:360px}
+.thumbs button{padding:2px;background:none;border:2px solid transparent;border-radius:10px}
+.thumbs button[aria-pressed=true]{border-color:#216049}
+.thumbs img{width:62px;height:50px;border-radius:6px;object-fit:cover;display:block}
+.preview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:10px;margin:14px 0}
+.preview-grid img{display:block;width:100%;height:110px;object-fit:cover;border-radius:12px}
+.preview-grid button{width:33%;min-height:38px;border:none;background:#f1f5ef;color:#1a463a}
+.preview-grid button:disabled{opacity:.3}
+.facts{overflow-wrap:anywhere;margin:18px 0;line-height:1.6}
+.facts p{margin:7px 0}
+.fit{padding:16px;background:#eaf5e5;border-radius:16px;color:#163e30;margin:16px 0}
+.vacancy [role=alert]{color:#942c18;padding:10px}
+.vacancy input,.vacancy textarea{max-width:100%}
+@media(max-width:680px){
+.vac-filters{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}
+.vacancy .form-grid{grid-template-columns:minmax(0,1fr)}
+.source-choice label,.vac-tabs button{padding:10px;font-size:.85rem}
+.facility-grid{gap:10px}
+.vacancy fieldset{max-width:100%}
+}
+
+.rule-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px}.rule-list label{margin:3px 0}
+
+.groups{display:grid;gap:18px;max-width:850px}.groups .panel{min-width:0;overflow-wrap:anywhere}
+.groups .btn,.groups p{margin:9px 8px 9px 0}.groups .link-btn{margin-left:12px}
+.group-log{max-height:320px;overflow:auto;padding:10px;background:#f4f7f2;border-radius:14px}
+
+.match-loading{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:18px}
+.match-loading div{height:230px;border-radius:24px;background:linear-gradient(110deg,#e7ede9 28%,#f7fbf6 44%,#e7ede9 58%);background-size:200% 100%;animation:searching 1.6s linear infinite}
+@keyframes searching{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.match-loading div{animation:none}}
+:focus-visible{outline:3px solid #24725f;outline-offset:3px}
+.chat-list>.field{padding:0 12px}

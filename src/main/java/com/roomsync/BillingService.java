@@ -28,7 +28,7 @@ public class BillingService {
  }
  public int roomLimit(long uid){return LIMIT.getOrDefault(activePlan(uid),1);}
  public List<Map<String,Object>> plans(){return List.of(
-   Map.of("code","FREE","name","Free","price",0,"roomLimit",1,"description","Core discovery and chat","features",List.of("ML matching and explanations","Unlimited browsing & messaging","1 active room listing","Household agreements and safety tools")),
+   Map.of("code","FREE","name","Free","price",0,"roomLimit",1,"description","Core discovery and chat","features",List.of("Weighted matching and explanations","Unlimited browsing & messaging","1 active room listing","Household agreements and safety tools")),
    Map.of("code","PLUS","name","Plus","price",199,"roomLimit",3,"description","For active house hunters","features",List.of("All Free features","3 active room listings","Listing management")),
    Map.of("code","PRO","name","Pro","price",399,"roomLimit",8,"description","For listing multiple rooms","features",List.of("All Plus features","8 active room listings","Clearly marked featured listings")));
  }
@@ -61,8 +61,9 @@ public class BillingService {
     boolean paid=remote.path("paid_count").asInt(0)>0&&end>Instant.now().getEpochSecond();
     String status=switch(state){
         case "active","completed" -> paid ? ("CANCEL_AT_END".equals(local.get("status"))?"CANCEL_AT_END":"ACTIVE") : "PENDING";
-        case "cancelled","expired" -> "CANCELLED";
-        case "halted","paused" -> "HALTED";
+        case "cancelled" -> "CANCELLED";
+        case "expired" -> "EXPIRED";
+        case "halted","paused","failed" -> "HALTED";
         default -> "PENDING";
     };
     if(state.equals("completed")&&!paid)status="EXPIRED";

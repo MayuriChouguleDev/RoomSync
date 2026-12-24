@@ -1,3 +1,9 @@
+import {usePrivate} from "./Private.jsx";
+import {Visits,VisitRequest} from "./Visits.jsx";
+import {DiscoveryMap,configureMaps} from "./Maps.jsx";
+import {Groups} from "./Groups.jsx";
+import {Preferences} from "./Preferences.jsx";
+import {VacancyForm, Gallery, RoomFacts, Intentions, intentions, facilities, source} from "./vacancies.jsx";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -52,10 +58,10 @@ import "./styles.css";
 import {BillingPage,AdminPanel} from "./marketplace.jsx";
 
 let csrf = "";
-const api = async (path, { method = "GET", body } = {}) => {
+const api = async (path, { method = "GET", body, headers={} } = {}) => {
   let res = await fetch("/api" + path, {
     method,
-    headers: {
+    headers: { ...headers,
       ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(csrf ? { "X-CSRF-Token": csrf } : {}),
     },
@@ -89,6 +95,8 @@ const nav = [
   ["discover", "Find flatmates", UsersRound],
   ["rooms", "Find a room", Building2],
   ["saved", "Saved profiles", Bookmark],
+  ["visits","Visits",CalendarDays],
+  ["groups","Groups",UsersRound],
   ["messages", "Messages", MessageCircle],
   ["agreements", "House agreements", ClipboardList],
   ["billing", "Plans & billing", CreditCard],
@@ -226,7 +234,7 @@ function Score({ match }) {
   return (
     <span className={"score " + (!match?.eligible ? "conflict" : "")}>
       <Sparkles size={13} />
-      {match?.eligible ? match.score + "% match" : "Deal-breaker"}
+      {match?.eligible ? match.scorable ? match.score + "% match" : "Limited answers" : "Deal-breaker"}
     </span>
   );
 }
@@ -249,7 +257,7 @@ function MatchCard({ person, onSave, onDetail, onConnect }) {
         <Avatar person={person} size="large" />
         <div>
           <h3>
-            {person.name}, {person.age}
+            {person.name}, {person.age}{person.reviewed?" / Profile content reviewed":""}
           </h3>
           <p>{person.occupation}</p>
           {person.sample && (
@@ -304,32 +312,33 @@ function MatchCard({ person, onSave, onDetail, onConnect }) {
     </article>
   );
 }
-function RoomCard({ room, me, onDetail, onRemove }) {
+function RoomCard({ room, me, onDetail }) {
   return (
     <article className="room-card">
       <button
         className="room-img"
         onClick={() => onDetail(room)}
-        aria-label={"View " + room.title}
+        aria-label={`View ${room.title} · ${room.featured?"Featured listing":room.sample?"Sample room":room.image.startsWith("/api/")?"Property photo":"Illustrative photo"} ${money(room.rent)}/mo`}
       >
         <img
           src={room.image}
           alt={room.image.startsWith("/api/") ? "Uploaded room photo" : "Illustrative apartment interior"}
           loading="lazy"
         />
-        <span className="room-pill">
-          {room.featured ? "Featured listing" : room.sample ? "Sample room" : room.image.startsWith("/api/") ? "Owner photo" : "Illustrative photo"}
+        <span aria-hidden="true" className="room-pill">
+          {room.featured ? "Featured listing" : room.sample ? "Sample room" : room.image.startsWith("/api/") ? "Property photo" : "Illustrative photo"}
         </span>
-        <span className="room-price">
+        <span aria-hidden="true" className="room-price">
           {money(room.rent)}
           <small>/mo</small>
         </span>
       </button>
       <div className="room-content">
         <span className="muted small">
-          {room.type} · {!room.active ? "Unlisted" : room.reviewState==="PENDING" ? "Awaiting review" : room.reviewState==="REJECTED" ? "Not approved" : "Available"}
+          {source(room)} · {room.type} · {!room.active ? room.vacancyState : room.reviewState==="PENDING" ? "Awaiting review" : room.reviewState==="REJECTED" ? "Not approved" : "Available"}
         </span>
         <h3>{room.title}</h3>
+        {room.distanceM!=null&&<p>About {(room.distanceM/1000).toFixed(1)} km away</p>}
         <p>
           <MapPin size={14} /> {room.area}, {room.city}
         </p>
@@ -340,15 +349,7 @@ function RoomCard({ room, me, onDetail, onRemove }) {
           <span>
             Deposit <b>{money(room.deposit)}</b>
           </span>
-          {Number(me.id) === Number(room.ownerId) && room.active ? (
-            <Button variant="outline" onClick={() => onRemove(room)}>
-              Unlist
-            </Button>
-          ) : (
-            <button className="link-btn" onClick={() => onDetail(room)}>
-              Details <ArrowUpRight size={15} />
-            </button>
-          )}
+          <button className="link-btn" onClick={()=>onDetail(room)}>{room.ownerId===me.id?"Manage":"Details"} <ArrowUpRight size={15}/></button>
         </div>
       </div>
     </article>
@@ -389,7 +390,7 @@ function ProfileEditor({ me, onSave }) {
       className="profile-edit"
       onSubmit={(e) => {
         e.preventDefault();
-        onSave(draft);
+        onSave({...draft,mandatory:Array.isArray(draft.mandatory)?draft.mandatory:(draft.mandatory||"").split(",").filter(Boolean),intentions:Array.isArray(draft.intentions)?draft.intentions:(draft.intentions||draft.looking).split(",")});
       }}
     >
       <section className="panel">
@@ -426,13 +427,7 @@ function ProfileEditor({ me, onSave }) {
               onChange={(e) => change("occupation", e.target.value)}
             />
           </Field>
-          <Field label="I'm looking to">
-            <Select
-              items={options.looking}
-              value={draft.looking}
-              onChange={(v) => change("looking", v)}
-            />
-          </Field>
+          <Intentions draft={draft} change={change}/>
           <Field label="About me" wide>
             <textarea
               rows={3}
@@ -519,6 +514,7 @@ function ProfileEditor({ me, onSave }) {
           ))}
         </div>
       </section>
+      <Preferences draft={draft} change={change}/>
       <Button className="save-profile">
         <Check size={17} /> Save profile
       </Button>
@@ -543,7 +539,7 @@ function App() {
     [modal, setModal] = useState(null),
     [toast, setToast] = useState(null),
     [area, setArea] = useState("All areas"),
-    [filter, setFilter] = useState("Compatible"),
+    [filter, setFilter] = useState("All profiles"),
     [query, setQuery] = useState(""),
     [maxRent, setMaxRent] = useState("Any budget"),
     [showNav, setShowNav] = useState(false),
@@ -557,6 +553,28 @@ function App() {
     window.toastTimer = setTimeout(() => setToast(null), 4200);
   };
   const fail = (e) => notify(e.message, "error");
+  const enabled=!!me&&!me.guest&&me.role==="USER"&&(!publicConfig.requireEmail||me.emailVerified);
+  const rtc=usePrivate(me,csrf,api,connections,notify,enabled);
+  const [visits,setVisits]=useState([]),[visitAlert,setVisitAlert]=useState(false);
+  const visitVersion=useRef(null);
+  async function loadVisits(){
+    if(!enabled)return;
+    try{
+      const data=await api("/visits");
+      const version=data.map(v=>v.id+"-"+v.revision).join(",");
+      if(visitVersion.current!==null&&version!==visitVersion.current&&page!=="visits"){
+        setVisitAlert(true);notify("Visit updated. Check Visits.");
+      }
+      visitVersion.current=version;setVisits(data);
+    }catch(e){setVisits([]);if(page==="visits")fail(e)}
+  }
+  useEffect(()=>{
+    if(!enabled){setVisits([]);visitVersion.current=null;return}
+    if(page==="visits")setVisitAlert(false);
+    loadVisits();
+    const timer=setInterval(()=>{loadVisits();rtc.refreshMissed()},20000);
+    return ()=>clearInterval(timer)
+  },[enabled,me?.id,page]);
   const handleLogin = async (data) => {
     setAuthRegister(false);
     setMe(data.profile);
@@ -576,7 +594,7 @@ function App() {
     }
   };
   useEffect(()=>{(async()=>{try{
-    let c=await api("/public/config");setPublicConfig(c);
+    let c=await api("/public/config");configureMaps(c);setPublicConfig(c);
     const params=new URLSearchParams(location.search),verify=params.get("verify"),reset=params.get("reset");
     if(verify||reset)history.replaceState(null,"",location.pathname);
     if(verify){try{const r=await api("/auth/verify",{method:"POST",body:{token:verify}});setInitError(r.message)}catch(e){setInitError(e.message)}}
@@ -600,31 +618,63 @@ function App() {
     }
   };
   useEffect(() => {
-    if (me) refresh();
-  }, [me?.id]);
-  useEffect(() => {
-    if (!me || page !== "messages") return;
-    let t = setInterval(async () => {
-      try {
-        setConnections(await api("/connections"));
-        if (activeChat) setMessages(await api("/messages/" + activeChat));
-      } catch {}
-    }, 3500);
-    return () => clearInterval(t);
-  }, [me?.id, page, activeChat]);
-  useEffect(() => {
-    if (activeChat) {
-      setMessages([]);
-      api("/messages/" + activeChat)
-        .then(setMessages)
-        .catch(fail);
+    if (me && (!publicConfig.requireEmail || me.emailVerified)) refresh();
+  }, [me?.id, me?.emailVerified]);
+  const [older,setOlder]=useState(false);
+  const [inboxQuery,setInboxQuery]=useState("");
+  const syncRef=useRef(null);
+  useEffect(()=>{
+    if(!me||publicConfig.requireEmail&&!me.emailVerified)return;
+    let socket,timer,live=true;
+    function open(){
+      socket=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/api/inbox-events");
+      socket.onmessage=()=>{if(live)syncRef.current?.(false)};
+      socket.onclose=()=>{if(live)timer=setTimeout(open,15000)};
     }
-  }, [activeChat]);
+    open();
+    return ()=>{live=false;clearTimeout(timer);socket.close()};
+  },[me?.id,me?.emailVerified]);
+  const conversationRef=useRef(null);
+  conversationRef.current=activeChat;
+  function mergeMessages(batch){
+    setMessages(old=>Array.from(new Map([...old,...batch].map(m=>[m.id,m])).values()).sort((a,b)=>a.id-b.id));
+  }
+  useEffect(() => {
+    setMessages([]); setOlder(false);setChatText("");
+    if (!me || publicConfig.requireEmail&&!me.emailVerified) return;
+    let live=true;
+    async function sync(initial){
+      if(!initial)loadVisits();
+      try{
+        const list=await api("/connections");
+        if(!live)return;
+        setConnections(list);
+        if(!activeChat||page!=="messages")return;
+        if(!list.some(c=>c.id===activeChat && c.status==="ACCEPTED")){setMessages([]);return}
+        const batch=await api("/messages/"+activeChat);
+        if(live){
+          mergeMessages(batch);if(initial)setOlder(batch.length===50);
+          if(document.visibilityState==="visible"&&batch.some(m=>m.sender!==me.id&&!m.readAt)){
+            await api("/messages/"+activeChat+"/read/"+batch.at(-1).id,{method:"POST",body:{}});
+            if(live)setConnections(old=>old.map(c=>c.id===activeChat?{...c,unread:0}:c));
+          }
+        }
+      }catch(e){if(live && initial)fail(e)}
+    }
+    syncRef.current=sync;
+    if(page==="messages")sync(true);
+    const timer=setInterval(()=>sync(false),page==="messages"?6000:30000);
+    return ()=>{live=false;clearInterval(timer)};
+  },[me?.id,me?.emailVerified,page,activeChat]);
   const navigate = (p) => {
     setPage(p);
     setShowNav(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  useEffect(()=>{
+    const r=modal?.kind==="room"?modal.r:null;
+    if(r&&me&&r.ownerId!==me.id)api("/rooms/"+r.id+"/open",{method:"POST",body:{}}).catch(()=>{});
+  },[modal?.kind,modal?.r?.id,me?.id]);
   const saved = people.filter((p) => p.saved);
   const eligible = people.filter((p) => p.match.eligible);
   const chat = connections.find((c) => c.id === activeChat);
@@ -637,7 +687,7 @@ function App() {
     () =>
       (remoteProfiles||people).filter(
         (p) =>
-          (filter === "All profiles" || p.match.eligible) &&
+          (filter === "All profiles" || p.match.scorable) &&
           (area === "All areas" || p.area === area) &&
           (maxRent === "Any budget" || p.minBudget <= Number(maxRent)) &&
           (!query ||
@@ -660,15 +710,30 @@ function App() {
       ...rooms.map((r) => r.area),
     ]),
   ];
-  const shownRooms = rooms.filter(
-    (r) =>
-      (roomArea === "All areas" || r.area === roomArea) &&
-      (!roomQuery ||
-        [r.title, r.area, r.city]
-          .join(" ")
-          .toLowerCase()
-          .includes(roomQuery.toLowerCase())),
-  );
+  const [showMap,setShowMap]=useState(false),[centre,setCentre]=useState(null),[radius,setRadius]=useState(5);
+  const [mine,setMine]=useState(false),[facility,setFacility]=useState(""),[sourceFilter,setSourceFilter]=useState(""),
+    [rentCap,setRentCap]=useState(""),[results,setResults]=useState([]),[roomLoading,setRoomLoading]=useState(false),
+    [roomError,setRoomError]=useState(""),[offset,setOffset]=useState(0);
+  useEffect(()=>{setOffset(0)},[mine,roomQuery,facility,sourceFilter,rentCap,roomArea,centre,radius]);
+  useEffect(()=>{
+    if(page!=="rooms"||!me)return;
+    let live=true;setRoomLoading(true);setRoomError("");
+    const timer=setTimeout(async()=>{
+      try{
+        const query=new URLSearchParams({q:roomQuery,facility,listedBy:sourceFilter,maxRent:rentCap||0,mine,offset,area:roomArea==="All areas"?"":roomArea});
+        const headers={};
+        if(centre&&!mine&&showMap){
+          query.set("radius",radius);
+          headers["X-Search-Lat"]=String(centre[0]);headers["X-Search-Lng"]=String(centre[1]);
+        }
+        const data=await api("/rooms?"+query,{headers});
+        if(live)setResults(data);
+      }catch(e){if(live){setResults([]);setRoomError(e.message)}}
+      finally{if(live)setRoomLoading(false)}
+    },200);
+    return ()=>{live=false;clearTimeout(timer)};
+  },[page,me?.id,rooms,roomQuery,roomArea,facility,sourceFilter,rentCap,mine,offset,centre,radius,showMap]);
+  const shownRooms=results.filter(r=>mine||r.active&&r.reviewState==="APPROVED");
   async function save(p) {
     try {
       let r = await api("/favorites/" + p.id, { method: "POST", body: {} });
@@ -712,7 +777,8 @@ function App() {
       await api("/auth/logout", { method: "POST", body: {} });
       sessionStorage.setItem("roomsyncSignedOut", "1");
       csrf = "";
-      setMe(null);
+      window.location.replace(location.pathname);
+      setMe(null);setResults([]);setMine(false);setMessages([]);setActiveChat(null);
       setRemoteProfiles(null);
       setPeople([]);
       setRooms([]);
@@ -723,32 +789,14 @@ function App() {
       fail(e);
     }
   }
-  async function submitRoom(e) {
-    e.preventDefault();
+  async function changeVacancy(r,state){
+    if(state==="DELETED"&&!window.confirm("Delete this listing? You will no longer see it in My listings."))return;
     setBusy(true);
-    try {
-      const form=new FormData(e.target),photo=form.get("photo");form.delete("photo");
-      const room=await api("/rooms",{method:"POST",body:Object.fromEntries(form)});
-      if(photo&&photo.size){let payload=new FormData();payload.append("photo",photo);try{await api("/rooms/"+room.id+"/photo",{method:"POST",body:payload})}catch(err){notify("Room draft saved, but photo upload failed: "+err.message,"error");}}
-
-      setModal(null);
-      await refresh();
-      notify(me.guest?"Room listing created":"Room listing submitted for admin review");
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function removeRoom(r) {
-    if (!window.confirm("Unlist this room?")) return;
-    try {
-      await api("/rooms/" + r.id, { method: "DELETE" });
-      await refresh();
-      notify("Room unlisted");
-    } catch (e) {
-      fail(e);
-    }
+    try{
+      const path="/rooms/"+r.id;
+      await api(state==="DELETED"?path:path+"/state",state==="DELETED"?{method:"DELETE"}:{method:"PUT",body:{state}});
+      setModal(null);await refresh();notify("Listing updated");
+    }catch(e){fail(e)}finally{setBusy(false)}
   }
   async function submitAgreement(e, a) {
     e.preventDefault();
@@ -786,6 +834,7 @@ function App() {
         method: "POST",
         body: { body: chatText },
       });
+      if(conversationRef.current!==activeChat)return;
       setMessages((old) =>
         old.some((x) => x.id === m.id) ? old : [...old, m],
       );
@@ -887,6 +936,13 @@ function App() {
         <p>Getting your home ready...</p>
       </div>
     );
+  if (!me && publicConfig.demoEnabled)
+    return <main className="auth-form"><h1>RoomSync demo</h1><p>Explore fictional profiles in a separate workspace. Use fictional information only.</p><Button onClick={startDemo}>Try demo</Button>{initError}</main>;
+  if(me && publicConfig.requireEmail && !me.emailVerified)
+    return <main className="auth-form"><h1>Check your inbox</h1><p>Verify your email before using RoomSync. Your link expires in 24 hours.</p>
+      <Button onClick={()=>location.reload()}>I verified my email</Button>
+      <Button variant="outline" onClick={async()=>{try{setInitError((await api("/auth/resend",{method:"POST",body:{}})).message)}catch(e){setInitError(e.message)}}}>Resend link</Button>
+      <Button variant="outline" onClick={signOut}>Sign out</Button><p role="status">{initError}</p></main>;
   if (!me)
     return (
       <Auth
@@ -899,6 +955,7 @@ function App() {
     );
   return (
     <div className="app-shell">
+      {rtc.overlay}
       {showNav && (
         <div className="nav-backdrop" onClick={() => setShowNav(false)} />
       )}
@@ -926,13 +983,14 @@ function App() {
             >
               <Icon size={19} />
               <span>{label}</span>
+              {((k==="visits"&&visitAlert)||(k==="messages"&&rtc.missed.length>0))&&<span className="nav-dot"/>}
               {k === "saved" && saved.length > 0 && (
                 <span className="nav-count">{saved.length}</span>
               )}
               {k === "messages" &&
                 connections.filter(
                   (c) =>
-                    c.status === "PENDING" &&
+                    c.unread>0 || c.status === "PENDING" &&
                     Number(c.receiver) === Number(me.id),
                 ).length > 0 && <span className="nav-dot" />}
             </button>
@@ -1025,7 +1083,7 @@ function App() {
               <Bell size={20} />
               {connections.some(
                 (c) =>
-                  c.status === "PENDING" &&
+                  c.unread>0 || c.status === "PENDING" &&
                   Number(c.receiver) === Number(me.id),
               ) && <i />}
             </button>
@@ -1042,18 +1100,17 @@ function App() {
                 <Info size={14} /> Demo workspace · fictional profiles and
                 sample listings
               </span>
-              <button
-                onClick={() => {
-                  setAuthRegister(true);
-                  signOut();
-                }}
-              >
-                Create a real account <ArrowUpRight size={13} />
-              </button>
+              <Button onClick={signOut}>Exit demo</Button>
             </div>
           )}
           {me.role!=="ADMIN"&&!me.guest&&!me.profileComplete&&<div className="onboarding-note"><div><Info size={17}/> Complete your profile to appear in search and send connection requests.</div><Button onClick={()=>navigate("profile")}>Complete profile</Button></div>}
           {publicConfig.requireEmail&&!me.emailVerified&&!me.guest&&<div className="onboarding-note"><div><ShieldCheck size={17}/> Verify your email before connecting or listing.</div><div><Button variant="outline" onClick={async()=>{try{notify((await api("/auth/resend",{method:"POST",body:{}})).message)}catch(e){fail(e)}}}>Resend link</Button><Button variant="outline" onClick={async()=>{try{setMe((await api("/me")).profile)}catch(e){fail(e)}}}>Refresh</Button></div></div>}
+          {page==="profile"&&me.profileComplete&&!me.guest&&me.role==="USER"&&<section className="panel">
+            <h3>Profile content review</h3><p>Moderators review your public profile. This does not verify identity. Editing resets the review.</p>
+            {["NONE","REJECTED"].includes(me.profileReview)?<Button onClick={async()=>{try{
+              await api("/profile/review",{method:"POST",body:{}});setMe((await api("/me")).profile)
+            }catch(e){fail(e)}}}>Request review</Button>:<b>{me.profileReview}</b>}
+          </section>}
           {page==="admin"&&me.role==="ADMIN"&&<AdminPanel api={api} notify={notify}/>}
           {page==="billing"&&<BillingPage api={api} notify={notify} me={me} onRefresh={refresh}/>}
           {page === "home" && (
@@ -1176,7 +1233,7 @@ function App() {
                       room={r}
                       me={me}
                       onDetail={(r) => setModal({ kind: "room", r })}
-                      onRemove={removeRoom}
+                      
                     />
                   ))}
               </div>
@@ -1231,16 +1288,16 @@ function App() {
                   label="Compatibility filter"
                   value={filter}
                   onChange={setFilter}
-                  items={["Compatible", "All profiles"]}
+                  items={["Scored only", "All profiles"]}
                 />
               </div>
               <div className="results-row">
                 <span>
                   <b>{filtered.length}</b> profiles found
                 </span>
-                <span>{searching?"Searching…":filtered.some(p=>p.matchMethod==="python-content-knn")?"Ranked by Python ML similarity":"Ranked by preference alignment"}</span>
+                <span>{searching?"Searching…":"Weighted by shared answers"}</span>
               </div>
-              {cards(filtered)}
+              {searching?<div aria-label="Searching profiles" role="status" className="match-loading"><div/><div/><div/></div>:cards(filtered)}
               <div className="info-note">
                 <Info size={18} /> Match scores reflect self-reported preference
                 alignment, not a guarantee of compatibility or safety.
@@ -1291,8 +1348,21 @@ function App() {
                   </p>
                 </div>
                 <Button onClick={() => setModal({ kind: "newRoom" })}>
-                  <Plus size={19} /> List a room
+                  <Plus size={19} /> Post vacancy
                 </Button>
+              </div>
+              <div className="vac-tabs">
+                <button aria-pressed={showMap&&!mine} onClick={()=>{setMine(false);setShowMap(mine||!showMap);setOffset(0)}}>{showMap&&!mine?"Hide map":"Explore map"}</button>
+                <button aria-pressed={!mine} onClick={()=>setMine(false)}>Find rooms</button>
+                <button aria-pressed={mine} onClick={()=>setMine(true)}>My listings</button>
+              </div>
+              <div className="vac-filters">
+                <label>Monthly rent up to<input type="number" min="0" value={rentCap} placeholder="Any rent" onChange={e=>setRentCap(e.target.value)}/></label>
+                <label>Facility<select value={facility} onChange={e=>setFacility(e.target.value)}>
+                  <option value="">All facilities</option>{facilities.map(x=><option key={x}>{x}</option>)}</select></label>
+                <label>Listed by<select value={sourceFilter} onChange={e=>setSourceFilter(e.target.value)}>
+                  <option value="">Anyone</option><option value="TENANT">Existing tenant</option><option value="OWNER">Property owner</option></select></label>
+                <button className="link-btn" onClick={()=>{setRentCap("");setFacility("");setSourceFilter("");setRoomQuery("");setRoomArea("All areas")}}>Clear filters</button>
               </div>
               <div className="filter-panel">
                 <div className="search-field">
@@ -1316,7 +1386,10 @@ function App() {
                 </span>
                 <span>Visit in person before paying.</span>
               </div>
-              {shownRooms.length ? (
+              {showMap&&!mine&&<DiscoveryMap point={centre} setPoint={setCentre} radius={radius} setRadius={setRadius} rooms={shownRooms} onOpen={r=>setModal({kind:"room",r})}/>}
+              {offset>0&&<Button variant="outline" onClick={()=>setOffset(offset-250)}>Previous page</Button>}
+              {results.length===250&&<Button variant="outline" onClick={()=>setOffset(offset+250)}>Next page</Button>}
+              {roomLoading?<p role="status">Finding rooms…</p>:roomError?<p role="alert">{roomError}</p>:shownRooms.length ? (
                 <div className="room-grid">
                   {shownRooms.map((r) => (
                     <RoomCard
@@ -1324,7 +1397,7 @@ function App() {
                       room={r}
                       me={me}
                       onDetail={(r) => setModal({ kind: "room", r })}
-                      onRemove={removeRoom}
+                      
                     />
                   ))}
                 </div>
@@ -1337,6 +1410,8 @@ function App() {
               )}
             </>
           )}
+          {page==="visits"&&(enabled?<Visits me={me} api={api} items={visits} load={loadVisits} rtc={rtc} notify={notify}/>:<p>Visits require a regular member account.</p>)}
+          {page==="groups"&&(me.guest?<p>Group creation requires a regular account.</p>:<Groups api={api} me={me} connections={connections}/>)}
           {page === "messages" && (
             <>
               <div className="page-heading">
@@ -1351,6 +1426,7 @@ function App() {
                   </p>
                 </div>
               </div>
+              {rtc.missed.map(m=><div key={m.id} className="missed">Missed {m.video?"video":"voice"} call from {connections.find(c=>c.id===m.connectionId)?.person.name||"a connection"} · {new Date(m.missedAt).toLocaleString()} <button className="link-btn" onClick={()=>rtc.dismiss(m.id).catch(fail)}>Dismiss</button></div>)}
               <div
                 className={"chat-layout " + (activeChat ? "chat-selected" : "")}
               >
@@ -1359,8 +1435,9 @@ function App() {
                     <h3>Inbox</h3>
                     <span>{connections.length}</span>
                   </div>
+                  <label className="field"><input type="search" aria-label="Search conversations" placeholder="Name or latest message" value={inboxQuery} onChange={e=>setInboxQuery(e.target.value)}/></label>
                   {connections.length ? (
-                    connections.map((c) => (
+                    connections.filter(c=>(c.person.name+" "+c.lastMessage).toLowerCase().includes(inboxQuery.toLowerCase())).map((c) => (
                       <button
                         className={
                           "chat-person " + (activeChat === c.id ? "active" : "")
@@ -1370,7 +1447,7 @@ function App() {
                       >
                         <Avatar person={c.person} />
                         <div>
-                          <strong>{c.person.name}</strong>
+                          <strong>{c.person.name}</strong>{c.unread>0&&<b> {c.unread} unread</b>}
                           <small>
                             {c.status === "PENDING"
                               ? "Connection pending"
@@ -1416,13 +1493,24 @@ function App() {
                           <ShieldCheck size={21} />
                         </button>
                       </div>
+                      {["PENDING","ACCEPTED"].includes(chat.status)&&<button className="btn outline" onClick={async()=>{
+                        try{
+                          const fit=await api("/connections/"+activeChat+"/fit");
+                          if(conversationRef.current===activeChat)setModal({kind:"fit",fit});
+                        }catch(e){fail(e)}
+                      }}>Review compatibility</button>}
                       {chat.status === "ACCEPTED" ? (
                         <>
+                          {enabled&&rtc.controls(activeChat)}
                           <div className="chat-messages">
                             <div className="chat-safety">
                               <ShieldCheck size={15} /> Keep personal details
                               private until you feel comfortable.
                             </div>
+                            {older && messages.length>0 && <Button variant="outline" onClick={async()=>{
+                              try{const batch=await api("/messages/"+activeChat+"?before="+messages[0].id);
+                                if(conversationRef.current===activeChat){mergeMessages(batch);setOlder(batch.length===50)}}catch(e){fail(e)}
+                            }}>Load earlier messages</Button>}
                             {messages.length === 0 && (
                               <div className="chat-empty-text muted">
                                 Say hello and ask about the important stuff.
@@ -1440,6 +1528,7 @@ function App() {
                               >
                                 {m.body}
                                 <small>
+                                  {m.sender===me.id?(m.readAt?"Read / ":"Sent / "):""}
                                   {new Date(m.sentAt).toLocaleTimeString(
                                     "en-IN",
                                     { hour: "numeric", minute: "2-digit" },
@@ -1613,12 +1702,12 @@ function App() {
       {modal && (
         <Modal
           title={
-            modal.kind==="deactivate"?"Deactivate account":modal.kind === "profile"
+            modal.kind==="fit"?"Compatibility details":modal.kind==="deactivate"?"Deactivate account":modal.kind === "profile"
               ? "Flatmate profile"
               : modal.kind === "room"
                 ? "Room details"
                 : modal.kind === "newRoom"
-                  ? "List your available room"
+                  ? (modal.r?"Edit vacancy":"Post vacancy")
                   : modal.kind === "agreement"
                     ? "Household agreement draft"
                     : modal.kind === "report"
@@ -1630,7 +1719,7 @@ function App() {
           onClose={() => setModal(null)}
           wide={["profile", "newRoom", "agreement"].includes(modal.kind)}
         >
-          {modal.kind==="deactivate"&&<form className="modal-form" onSubmit={async e=>{e.preventDefault();try{await api("/auth/deactivate",{method:"POST",body:Object.fromEntries(new FormData(e.target))});setModal(null);setMe(null);csrf="";setPeople([]);setRooms([]);setConnections([])}catch(err){fail(err)}}}><p>Your profile will no longer appear in search, your listings will be unlisted, and you will be signed out. Some records are retained for security and billing. Cancel paid subscriptions first.</p><Field label="Password"><input name="password" type="password" required/></Field><Field label="Type DEACTIVATE to confirm"><input name="confirm" required pattern="DEACTIVATE"/></Field><div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setModal(null)}>Cancel</Button><Button>Deactivate</Button></div></form>}
+          {modal.kind==="deactivate"&&<form className="modal-form" onSubmit={async e=>{e.preventDefault();try{await api("/auth/deactivate",{method:"POST",body:Object.fromEntries(new FormData(e.target))});setModal(null);setMe(null);setResults([]);setMine(false);setMessages([]);setActiveChat(null);csrf="";setPeople([]);setRooms([]);setConnections([])}catch(err){fail(err)}}}><p>Your profile will no longer appear in search, your listings will be unlisted, and you will be signed out. Some records are retained for security and billing. Cancel paid subscriptions first.</p><Field label="Password"><input name="password" type="password" required/></Field><Field label="Type DEACTIVATE to confirm"><input name="confirm" required pattern="DEACTIVATE"/></Field><div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setModal(null)}>Cancel</Button><Button>Deactivate</Button></div></form>}
           {modal.kind === "profile" &&
             (() => {
               let p = people.find((x) => x.id === modal.p.id) || modal.p;
@@ -1678,10 +1767,11 @@ function App() {
                       <span>
                         Looking for
                         <br />
-                        <b>{p.looking}</b>
+                        <b>{(p.intentions||p.looking).split(",").map(k=>intentions[k]).join(" · ")}</b>
                       </span>
                     </div>
                   </div>
+                  {rooms.filter(r=>r.ownerId===p.id&&r.active).map(r=><Button key={r.id} variant="outline" onClick={()=>setModal({kind:"room",r})}>View vacancy · {r.title}</Button>)}
                   <h3>Compatibility breakdown</h3>
                   <p className="muted small">
                     Weighted preference alignment, not a prediction of
@@ -1692,7 +1782,7 @@ function App() {
                       <div className="factor" key={f.label}>
                         <div>
                           <b>{f.label}</b>
-                          <small>{f.detail}</small>
+                          <small>{f.detail} / weight {f.weight}</small>
                         </div>
                         <div className="factor-meter">
                           <span
@@ -1737,11 +1827,7 @@ function App() {
             })()}
           {modal.kind === "room" && (
             <div className="detail">
-              <img
-                className="detail-room-image"
-                src={modal.r.image}
-                alt={modal.r.image.startsWith("/api/")?"Room photo":"Illustrative home interior"}
-              />
+              <Gallery room={modal.r}/>
               <h2>{modal.r.title}</h2>
               <p className="muted">
                 {modal.r.area}, {modal.r.city} · {modal.r.type}
@@ -1777,9 +1863,20 @@ function App() {
                 <Info size={17} />{" "}
                 {modal.r.sample
                   ? "Fictional sample listing. "
-                  : modal.r.image.startsWith("/api/")?"Owner-submitted image. ":"Illustrative image. "}
+                  : modal.r.image.startsWith("/api/")?"Member-submitted image. ":"Illustrative image. "}
                 Property and identity not verified. Inspect before paying.
               </div>
+              <RoomFacts room={modal.r}/>
+              {enabled&&modal.r.ownerId!==me.id&&<VisitRequest room={modal.r} api={api}
+                connection={connections.find(c=>c.person.id===modal.r.ownerId&&c.status==="ACCEPTED")}
+                done={()=>{setModal(null);navigate("visits");notify("Visit requested")}}/>}
+              {modal.r.ownerId===me.id&&<p>Detail opens by other members (including repeat visits): {modal.r.detailOpens}</p>}
+              {modal.r.ownerId===me.id&&<div className="vac-actions">
+                <Button disabled={busy} onClick={()=>setModal({kind:"newRoom",r:modal.r})}>Edit</Button>
+                <Button disabled={busy} variant="outline" onClick={()=>changeVacancy(modal.r,modal.r.active?"PAUSED":"OPEN")}>{modal.r.active?"Pause":"Reopen"}</Button>
+                {modal.r.vacancyState!=="FILLED"&&<Button disabled={busy} variant="outline" onClick={()=>changeVacancy(modal.r,"FILLED")}>Mark filled</Button>}
+                <Button disabled={busy} variant="outline" onClick={()=>changeVacancy(modal.r,"DELETED")}>Delete</Button>
+              </div>}
               <p>Listed by <b>{modal.r.ownerName}</b></p>{Number(modal.r.ownerId)===Number(me.id)&&<p className="info-note">Review: {modal.r.reviewState}{modal.r.reviewNote?" · "+modal.r.reviewNote:""}</p>}
               {Number(modal.r.ownerId) !== Number(me.id) && (
                 <Button
@@ -1793,81 +1890,10 @@ function App() {
             </div>
           )}
           {modal.kind === "newRoom" && (
-            <form onSubmit={submitRoom} className="modal-form">
-              <div className="form-grid">
-                <Field label="Listing title" wide>
-                  <input
-                    required
-                    name="title"
-                    placeholder="Sunlit room in a 2BHK"
-                    maxLength={140}
-                  />
-                </Field>
-                <Field label="Area">
-                  <input name="area" required defaultValue={me.area} />
-                </Field>
-                <Field label="City">
-                  <input required name="city" defaultValue={me.city} />
-                </Field>
-                <Field label="Monthly rent (₹)">
-                  <input
-                    type="number"
-                    min={1000}
-                    max={500000}
-                    name="rent"
-                    required
-                    placeholder="15000"
-                  />
-                </Field>
-                <Field label="Deposit (₹)">
-                  <input
-                    type="number"
-                    min={0}
-                    max={2000000}
-                    name="deposit"
-                    required
-                    placeholder="40000"
-                  />
-                </Field>
-                <Field label="Availability">
-                  <input
-                    name="available"
-                    type="date"
-                    required
-                    defaultValue={me.moveIn}
-                  />
-                </Field>
-                <Field label="Room type">
-                  <select name="type">
-                    <option>Private room</option>
-                    <option>Shared room</option>
-                    <option>Entire flat</option>
-                  </select>
-                </Field>
-                <Field label="Description" wide>
-                  <textarea
-                    required
-                    name="description"
-                    rows={4}
-                    maxLength={1000}
-                    placeholder="Describe the home, current flatmates and amenities."
-                  />
-                </Field>
-              </div>
-              <Field label="Room photo (JPEG or PNG, up to 2 MB)"><input type="file" name="photo" accept="image/jpeg,image/png"/><small className="photo-label">If omitted, an illustrative image is used. Do not upload identity documents or private personal details.</small></Field><div className="info-note"><Info size={16}/> Real listings are reviewed by an admin before publishing. Review is not property verification.</div>
-              <div className="modal-actions">
-                <Button
-                  variant="outline"
-                  type="button"
-                  onClick={() => setModal(null)}
-                >
-                  Cancel
-                </Button>
-                <Button disabled={busy}>
-                  Submit listing <ArrowRight size={16} />
-                </Button>
-              </div>
-            </form>
+            <VacancyForm room={modal.r} api={api} options={options} done={async()=>{
+              setModal(null);setMine(true);setRoomQuery("");setRoomArea("All areas");setFacility("");setRentCap("");setSourceFilter("");setOffset(0);
+              await refresh();notify(me.guest?"Demo vacancy saved":"Saved for moderator review");
+            }}/>
           )}
           {modal.kind === "agreement" && (
             <form
@@ -1940,15 +1966,15 @@ function App() {
             <div className="detail">
               {connections.filter(
                 (c) =>
-                  c.status === "PENDING" &&
+                  c.unread>0 || c.status === "PENDING" &&
                   Number(c.receiver) === Number(me.id),
               ).length ? (
                 <>
-                  <h3>New connection requests</h3>
+                  <h3>Requests and unread messages</h3>
                   {connections
                     .filter(
                       (c) =>
-                        c.status === "PENDING" &&
+                        c.unread>0 || c.status === "PENDING" &&
                         Number(c.receiver) === Number(me.id),
                     )
                     .map((c) => (
@@ -1963,8 +1989,8 @@ function App() {
                       >
                         <Avatar person={c.person} />
                         <div>
-                          <strong>{c.person.name}</strong>
-                          <small>Requested to connect</small>
+                          <strong>{c.person.name}</strong>{c.unread>0&&<b> {c.unread} unread</b>}
+                          <small>{c.unread?"Open conversation":"Requested to connect"}</small>
                         </div>
                         <ChevronRight size={17} />
                       </button>
@@ -1979,6 +2005,12 @@ function App() {
               )}
             </div>
           )}
+          {modal.kind==="fit"&&<div className="detail">
+            <h3>{modal.fit.scorable?modal.fit.score+"% match":"More profile details needed"}</h3>
+            {modal.fit.conflicts.map(x=><p key={x}>{x}</p>)}
+            {modal.fit.factors.map(x=><p key={x.label}><strong>{x.label} · {x.score}%</strong> {x.detail}</p>)}
+            <button className="btn" onClick={()=>setModal(null)}>Back to enquiry</button>
+          </div>}
           {modal.kind === "safety" && (
             <div className="detail">
               <div className="safety-list">

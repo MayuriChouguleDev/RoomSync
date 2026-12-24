@@ -38,6 +38,8 @@ services:
         value: "true"
       - key: FORWARDED_HEADERS_STRATEGY
         value: framework
+      - key: ROOMSYNC_ENV
+        value: demo
       - key: DEMO_ENABLED
         value: "true"
       - key: REQUIRE_EMAIL_VERIFICATION
@@ -46,10 +48,6 @@ services:
         value: test
       - key: ML_TOKEN
         generateValue: true
-      - key: ADMIN_EMAIL
-        sync: false
-      - key: ADMIN_PASSWORD
-        sync: false
       - key: CONTACT_EMAIL
         sync: false
 databases:

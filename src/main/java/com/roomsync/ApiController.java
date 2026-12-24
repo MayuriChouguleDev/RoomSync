@@ -20,13 +20,13 @@ public class ApiController {
   private final JdbcTemplate db;
   private final CloudSettings config;
   private final DbAccess access;
-  private final MlClient ml;
+  private final InboxSocket inbox;
   private final EmailService emailService;
   private final BillingService billing;
   private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(10);
 
-  public ApiController(JdbcTemplate db, CloudSettings config, DbAccess access, MlClient ml, EmailService emailService, BillingService billing) {
-    this.db=db; this.config=config;this.access=access;this.ml=ml;this.emailService=emailService;this.billing=billing;
+  public ApiController(JdbcTemplate db, CloudSettings config, DbAccess access, InboxSocket inbox, EmailService emailService, BillingService billing) {
+    this.db=db; this.config=config;this.access=access;this.inbox=inbox;this.emailService=emailService;this.billing=billing;
   }
 
   private static ResponseStatusException err(HttpStatus s, String m) {
@@ -89,7 +89,7 @@ public class ApiController {
 
   private long id(HttpSession s) {return access.id(s);}
   private void csrf(HttpServletRequest req){access.csrf(req);}
-  private void ready(long uid){access.verified(uid);if(!Boolean.TRUE.equals(profile(uid).get("profileComplete")))throw err(HttpStatus.FORBIDDEN,"Complete your profile before connecting or listing a room.");}
+  private void ready(long uid){if(!Boolean.TRUE.equals(profile(uid).get("profileComplete")))throw err(HttpStatus.FORBIDDEN,"Complete your profile before connecting or listing a room.");}
   private String text(Map<String, Object> m, String k, String fallback, int max) {
     Object v = m.get(k);
     String t = v == null ? fallback : v.toString().strip();
@@ -131,7 +131,7 @@ public class ApiController {
 
   private Map<String, Object> profile(long uid) {
     return first(
-        "SELECT p.*,a.sample,a.guest,a.role,a.state,a.email_verified,a.profile_complete FROM profiles p JOIN accounts a ON p.id=a.id WHERE p.id=?",
+        "SELECT p.*,a.sample,a.guest,a.role,a.state,a.email_verified,a.profile_complete,a.profile_review FROM profiles p JOIN accounts a ON p.id=a.id WHERE p.id=?",
         uid);
   }
 
@@ -164,7 +164,7 @@ public class ApiController {
       String looking,
       int days) {
     db.update(
-        "INSERT INTO profiles VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO profiles(id,name,age,occupation,city,area,min_budget,max_budget,move_in,sleep,clean,smoke,pet,guests,quiet,bio,avatar,verified,looking) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         uid,
         name,
         age,
@@ -189,6 +189,8 @@ public class ApiController {
   @PostConstruct
   @Transactional
   public void seed() {
+    if(config.demo && db.queryForObject("SELECT COUNT(*) FROM accounts WHERE guest=FALSE AND sample=FALSE",Long.class)>0)
+      throw new IllegalStateException("Demo requires a separate database");
     if(!config.adminEmail.isBlank()||!config.adminPassword.isBlank()){
       if(config.adminEmail.isBlank()||config.adminPassword.length()<12||config.adminPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>72)throw new IllegalStateException("Set ADMIN_EMAIL and a strong ADMIN_PASSWORD (12+ characters)");
       String mail=config.adminEmail.toLowerCase(Locale.ROOT).strip();
@@ -387,8 +389,8 @@ public class ApiController {
   }
 
   private Map<String, Object> signedIn(HttpServletRequest req, long uid) {
-    HttpSession ss = req.getSession();
-    req.changeSessionId();
+    if(req.getSession(false)!=null)req.getSession(false).invalidate();
+    HttpSession ss = req.getSession(true);
     ss.setAttribute("uid", uid);
     ss.setAttribute("epoch",first("SELECT session_epoch FROM accounts WHERE id=?",uid).get("sessionEpoch"));
     ss.setAttribute("csrf", UUID.randomUUID().toString());
@@ -397,7 +399,7 @@ public class ApiController {
 
   @GetMapping("/me")
   public Map<String, Object> me(HttpSession s) {
-    return Map.of("profile", profile(id(s)), "csrf", s.getAttribute("csrf"));
+    return Map.of("profile", profile(access.sessionUser(s)), "csrf", s.getAttribute("csrf"));
   }
 
   @PostMapping("/auth/demo")
@@ -433,7 +435,7 @@ public class ApiController {
     long sample =
         ((Number)
                 first(
-                        "SELECT id FROM profiles WHERE name='Isha Mehta' ORDER BY id FETCH FIRST 1"
+                        "SELECT id FROM profiles WHERE name='Isha Mehta' AND id IN (SELECT id FROM accounts WHERE sample=TRUE) ORDER BY id FETCH FIRST 1"
                             + " ROW ONLY")
                     .get("id"))
             .longValue();
@@ -488,15 +490,17 @@ public class ApiController {
     }
   }
 
-  @PostMapping("/auth/login")
+  private final String unavailablePassword=encoder.encode(UUID.randomUUID().toString());
+
+  @PostMapping("/auth/login") @Transactional
   public Map<String, Object> login(@RequestBody Map<String, Object> m, HttpServletRequest r) {
     String email = required(m, "email", 180).toLowerCase(Locale.ROOT),
         pass = DbAccess.password(m);
     var a =
         rows(
-            "SELECT id,password_hash FROM accounts WHERE email=? AND sample=FALSE AND guest=FALSE AND state='ACTIVE'",
+            "SELECT id,password_hash FROM accounts WHERE email=? AND sample=FALSE AND guest=FALSE AND state='ACTIVE' FOR UPDATE",
             email);
-    if (a.isEmpty() || !encoder.matches(pass, (String) a.getFirst().get("passwordHash")))
+    if (!encoder.matches(pass, a.isEmpty()?unavailablePassword:(String)a.getFirst().get("passwordHash")) || a.isEmpty())
       throw err(HttpStatus.UNAUTHORIZED, "Incorrect email or password");
     return signedIn(r, ((Number) a.getFirst().get("id")).longValue());
   }
@@ -508,7 +512,7 @@ public class ApiController {
     return Map.of("ok", true);
   }
 
-  @PutMapping("/profile")
+  @PutMapping("/profile") @Transactional
   public Map<String, Object> updateProfile(
       @RequestBody Map<String, Object> m, HttpServletRequest r) {
     long uid = id(r.getSession());
@@ -540,7 +544,32 @@ public class ApiController {
         choice(m, "looking", (String) p.get("looking"), LOOK),
         name.substring(0, Math.min(2, name.length())).toUpperCase(),
         uid);
-    db.update("UPDATE accounts SET profile_complete=TRUE WHERE id=?",uid);
+    if(m.containsKey("discoverable"))
+      db.update("UPDATE profiles SET discoverable=? WHERE id=?",Boolean.TRUE.equals(m.get("discoverable")),uid);
+    List<String> updates=new ArrayList<>();
+    List<Object> values=new ArrayList<>();
+    for(var option:MatchEngine.OPTIONS.entrySet()){
+      String key=option.getKey();
+      String value=text(m,key,(String)p.get(key),40);
+      if(!value.isEmpty()&&!option.getValue().contains(value))throw err(HttpStatus.BAD_REQUEST,"Invalid "+key);
+      updates.add(key+"=?");values.add(value);
+    }
+    String mandatory=m.containsKey("mandatory")?selections(m,"mandatory",MatchEngine.RULES):(String)p.get("mandatory");
+    String priority=text(m,"priority",(String)p.get("priority"),40);
+    if(!priority.isEmpty()&&!MatchEngine.RULES.contains(priority))throw err(HttpStatus.BAD_REQUEST,"Invalid priority");
+    boolean confirmed=Boolean.TRUE.equals(m.getOrDefault("confirmed",p.get("confirmed")));
+    Collections.addAll(values,mandatory,priority,confirmed,uid);
+    db.update("UPDATE profiles SET "+String.join(",",updates)+",mandatory=?,priority=?,confirmed=? WHERE id=?",values.toArray());
+    var saved=profile(uid);
+    for(String key:mandatory.split(","))if(!key.isEmpty()&&
+      (MatchEngine.value(saved,key).isEmpty()||(!confirmed&&MatchEngine.KEYS.contains(key))))
+      throw err(HttpStatus.BAD_REQUEST,"Confirm a specific answer before requiring "+key);
+    if(m.containsKey("intentions")){
+      String intentions=selections(m,"intentions",LOOK);
+      if(intentions.isEmpty())throw err(HttpStatus.BAD_REQUEST,"Choose at least one intention");
+      db.update("UPDATE profiles SET intentions=?,looking=? WHERE id=?",intentions,intentions.split(",")[0],uid);
+    }else if(m.containsKey("looking"))db.update("UPDATE profiles SET intentions=looking WHERE id=?",uid);
+    db.update("UPDATE accounts SET profile_complete=TRUE,profile_review='NONE' WHERE id=?",uid);
     return profile(uid);
   }
 
@@ -567,13 +596,22 @@ public class ApiController {
   public List<Map<String,Object>> matches(HttpSession s,@RequestParam(defaultValue="") String q,@RequestParam(defaultValue="") String area,@RequestParam(defaultValue="0") int maxBudget){
     long uid=id(s);var me=profile(uid);boolean demo=Boolean.TRUE.equals(me.get("guest"));
     if(q.length()>100||area.length()>100||maxBudget<0||maxBudget>500000)throw err(HttpStatus.BAD_REQUEST,"Invalid search filters");
-    String query="SELECT p.*,a.sample, CASE WHEN EXISTS(SELECT 1 FROM favorites f WHERE f.user_id=? AND f.target_id=p.id) THEN TRUE ELSE FALSE END AS saved FROM profiles p JOIN accounts a ON p.id=a.id WHERE p.id<>? AND a.guest=FALSE AND a.sample=? AND a.role='USER' AND a.state='ACTIVE' AND a.profile_complete=TRUE AND (a.email_verified=TRUE OR ?=FALSE OR a.sample=TRUE) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=? AND b.target_id=p.id) OR (b.target_id=? AND b.user_id=p.id)) AND (?='' OR LOWER(p.area)=LOWER(?)) AND (?=0 OR p.min_budget<=?) AND (?='' OR LOWER(CONCAT(p.name,' ',p.occupation,' ',p.area,' ',p.city,' ',p.bio)) LIKE ?) ORDER BY CASE WHEN LOWER(p.city)=LOWER(?) THEN 0 ELSE 1 END, CASE WHEN p.min_budget<=? AND p.max_budget>=? THEN 0 ELSE 1 END, p.id DESC FETCH FIRST 500 ROWS ONLY";
+    if(!Boolean.TRUE.equals(me.get("profileComplete")))return List.of();
+    String query="SELECT p.*,a.sample,(a.profile_review='APPROVED') AS reviewed, CASE WHEN EXISTS(SELECT 1 FROM favorites f WHERE f.user_id=? AND f.target_id=p.id) THEN TRUE ELSE FALSE END AS saved FROM profiles p JOIN accounts a ON p.id=a.id WHERE p.discoverable AND p.id<>? AND a.guest=FALSE AND a.sample=? AND a.role='USER' AND a.state='ACTIVE' AND a.profile_complete=TRUE AND (a.email_verified=TRUE OR ?=FALSE OR a.sample=TRUE) AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=? AND b.target_id=p.id) OR (b.target_id=? AND b.user_id=p.id)) AND (?='' OR LOWER(p.area)=LOWER(?)) AND (?=0 OR p.min_budget<=?) AND (?='' OR LOWER(CONCAT(p.name,' ',p.occupation,' ',p.area,' ',p.city,' ',p.bio)) LIKE ?) ORDER BY CASE WHEN LOWER(p.city)=LOWER(?) THEN 0 ELSE 1 END, CASE WHEN p.min_budget<=? AND p.max_budget>=? THEN 0 ELSE 1 END, p.id DESC FETCH FIRST 500 ROWS ONLY";
     var all=rows(query,uid,uid,demo,config.requireEmail,uid,uid,area,area,maxBudget,maxBudget,q,"%"+q.toLowerCase(Locale.ROOT)+"%",me.get("city"),me.get("maxBudget"),me.get("minBudget"));
     List<Map<String,Object>> result=new ArrayList<>();
-    for(var p:all){p.put("match",MatchEngine.compare(me,p));p.put("matchMethod","rule-based");result.add(p);}
-    Map<Long,Integer> scores=ml.rank(result);
-    for(var p:result){long target=((Number)p.get("id")).longValue();var m=(MatchEngine.Result)p.get("match");if(m.eligible()&&scores.containsKey(target)){p.put("match",new MatchEngine.Result(scores.get(target),true,m.factors(),m.conflicts()));p.put("matchMethod","python-content-knn");}}
-    result.sort(Comparator.comparing((Map<String,Object> p)->((MatchEngine.Result)p.get("match")).eligible()).reversed().thenComparing(p->((MatchEngine.Result)p.get("match")).score(),Comparator.reverseOrder()));
+    for(var p:all){
+      var match=MatchEngine.compare(me,p);
+      if(!match.eligible())continue;
+      p.put("match",match);
+      p.put("matchMethod","weighted");
+      p.remove("mandatory");p.remove("priority");
+      result.add(p);
+    }
+    result.sort(Comparator.comparingInt((Map<String,Object> p)->{
+      var match=(MatchEngine.Result)p.get("match");
+      return match.scorable()?match.score():-1;
+    }).reversed());
     return result;
   }
 
@@ -594,9 +632,10 @@ public class ApiController {
     csrf(r);
     long uid = id(r.getSession());
     ready(uid);
-    var p = profile(target);
     if (!visiblePeer(uid, target) || blocked(uid, target))
       throw err(HttpStatus.BAD_REQUEST, "Unavailable profile");
+    var p=profile(target);
+    db.queryForObject("SELECT id FROM accounts WHERE id=? FOR UPDATE",Long.class,Math.min(uid,target));
     var existing =
         rows(
             "SELECT * FROM connections WHERE (sender=? AND receiver=?) OR (sender=? AND"
@@ -619,6 +658,10 @@ public class ApiController {
             uid,
             target,
             Boolean.TRUE.equals(p.get("sample")) ? "ACCEPTED" : "PENDING");
+    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+      new org.springframework.transaction.support.TransactionSynchronization(){
+        public void afterCommit(){inbox.signal(target);}
+      });
     return first("SELECT * FROM connections WHERE id=?", cid);
   }
 
@@ -633,27 +676,41 @@ public class ApiController {
     return c;
   }
 
+  @GetMapping("/connections/{cid}/fit")
+  public MatchEngine.Result fit(@PathVariable long cid,HttpSession session) {
+    long uid=id(session);
+    var c=conversation(uid,cid);
+    if(!Set.of("PENDING","ACCEPTED").contains(c.get("status")))throw err(HttpStatus.FORBIDDEN,"Conversation unavailable");
+    long sender=((Number)c.get("sender")).longValue();
+    long other=sender==uid?((Number)c.get("receiver")).longValue():sender;
+    return MatchEngine.compare(profile(uid),profile(other));
+  }
+
   @GetMapping("/connections")
   public List<Map<String, Object>> connections(HttpSession s) {
     long uid = id(s);
-    List<Map<String, Object>> result = new ArrayList<>();
-    for (var c :
-        rows("SELECT * FROM connections WHERE sender=? OR receiver=? ORDER BY id DESC", uid, uid)) {
-      long other =
-          ((Number) c.get("sender")).longValue() == uid
-              ? ((Number) c.get("receiver")).longValue()
-              : ((Number) c.get("sender")).longValue();
-      if (blocked(uid, other)||!access.activePeer(other)) continue;
-      c.put("person", profile(other));
-      var last =
-          rows(
-              "SELECT body,sent_at FROM messages WHERE connection_id=? ORDER BY id DESC FETCH FIRST"
-                  + " 1 ROW ONLY",
-              c.get("id"));
-      c.put(
-          "lastMessage",
-          last.isEmpty() ? "Start with a friendly hello" : last.getFirst().get("body"));
-      result.add(c);
+    boolean demo=config.demo;
+    var result=rows("""
+        SELECT p.id,p.name,p.avatar,p.city,p.area,a.sample,
+          (SELECT COUNT(*) FROM messages m WHERE m.connection_id=c.id AND m.sender=a.id AND m.read_at IS NULL) AS unread,
+          c.id AS connection_id,c.sender,c.receiver,c.status,c.created_at,
+          (SELECT m.body FROM messages m WHERE m.connection_id=c.id ORDER BY m.id DESC LIMIT 1) AS last_message
+        FROM connections c JOIN accounts a ON a.id=CASE WHEN c.sender=? THEN c.receiver ELSE c.sender END
+        JOIN profiles p ON p.id=a.id
+        WHERE (c.sender=? OR c.receiver=?) AND a.state='ACTIVE' AND a.role='USER'
+          AND a.sample=? AND NOT a.guest AND (a.email_verified OR NOT ?)
+          AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=? AND b.target_id=a.id)
+            OR (b.target_id=? AND b.user_id=a.id))
+        ORDER BY c.id DESC
+        """,uid,uid,uid,demo,config.requireEmail,uid,uid);
+    for(var entry:result){
+      var person=new LinkedHashMap<>(entry);
+      entry.clear();
+      for(String key:List.of("sender","receiver","status","createdAt","lastMessage","unread"))
+        entry.put(key,person.remove(key));
+      entry.put("id",person.remove("connectionId"));
+      entry.putIfAbsent("lastMessage","Start with a friendly hello");
+      entry.put("person",person);
     }
     return result;
   }
@@ -667,15 +724,35 @@ public class ApiController {
     if (((Number) c.get("receiver")).longValue() != uid || !"PENDING".equals(c.get("status")))
       throw err(HttpStatus.FORBIDDEN, "Cannot respond");
     String status = Boolean.TRUE.equals(m.get("accept")) ? "ACCEPTED" : "DECLINED";
-    db.update("UPDATE connections SET status=? WHERE id=?", status, cid);
+    if(db.update("UPDATE connections SET status=? WHERE id=? AND status='PENDING'",status,cid)!=1)
+      throw err(HttpStatus.CONFLICT,"Request already answered");
+    inbox.signal(((Number)c.get("sender")).longValue());
     return Map.of("status", status);
   }
 
   @GetMapping("/messages/{cid}")
-  public List<Map<String, Object>> messages(@PathVariable long cid, HttpSession s) {
+  public List<Map<String, Object>> messages(@PathVariable long cid, HttpSession s,
+      @RequestParam(defaultValue="50") int limit, @RequestParam(required=false) Long before) {
     var c = conversation(id(s), cid);
     if (!"ACCEPTED".equals(c.get("status"))) return List.of();
-    return rows("SELECT * FROM messages WHERE connection_id=? ORDER BY id", cid);
+    if(limit<1 || limit>100 || (before!=null && before<=0)) throw err(HttpStatus.BAD_REQUEST,"Invalid message page");
+    return rows("SELECT id,connection_id,sender,body,sent_at,read_at FROM messages WHERE connection_id=? AND id<? ORDER BY id DESC LIMIT ?",
+        cid,before==null?Long.MAX_VALUE:before,limit).reversed();
+  }
+
+  @PostMapping("/messages/{cid}/read/{through}")
+  public void read(@PathVariable long cid,@PathVariable long through,HttpServletRequest request){
+    csrf(request);
+    long uid=id(request.getSession());
+    var c=conversation(uid,cid);
+    if(!"ACCEPTED".equals(c.get("status")))throw err(HttpStatus.FORBIDDEN,"Not connected");
+    int changed=db.update("UPDATE messages SET read_at=CURRENT_TIMESTAMP WHERE connection_id=? AND sender<>? AND id<=? AND read_at IS NULL",cid,uid,through);
+    if(changed>0)signalOther(uid,c);
+  }
+
+  private void signalOther(long uid,Map<String,Object> connection){
+    long sender=(long)connection.get("sender");
+    inbox.signal(uid==sender?(long)connection.get("receiver"):sender);
   }
 
   @PostMapping("/messages/{cid}")
@@ -693,40 +770,196 @@ public class ApiController {
             cid,
             uid,
             required(m, "body", 2000));
+    signalOther(uid,c);
     return first("SELECT * FROM messages WHERE id=?", mid);
   }
 
-  @GetMapping("/rooms")
-  public List<Map<String,Object>> rooms(HttpSession s){
-    long uid=id(s);boolean demo=Boolean.TRUE.equals(profile(uid).get("guest"));
-    var list=rows("SELECT r.*,p.name AS owner_name,a.sample FROM rooms r JOIN profiles p ON r.owner_id=p.id JOIN accounts a ON a.id=p.id WHERE ((r.active=TRUE AND r.review_state='APPROVED' AND a.state='ACTIVE' AND a.profile_complete=TRUE) OR r.owner_id=?) AND (a.sample=? OR r.owner_id=?) AND (a.guest=FALSE OR r.owner_id=?) ORDER BY r.id DESC FETCH FIRST 250 ROWS ONLY",uid,demo,uid,uid);
-    List<Map<String,Object>> filtered=new ArrayList<>();
-    for(var x:list){long owner=((Number)x.get("ownerId")).longValue();if(blocked(uid,owner))continue; if(owner!=uid)x.remove("reviewNote");x.put("featured",billing.activePlan(owner).equals("PRO"));filtered.add(x);}
-    filtered.sort(Comparator.comparing((Map<String,Object> r)->Boolean.TRUE.equals(r.get("featured"))).reversed());return filtered;
+  @PostMapping("/profile/review")
+  public void submitReview(HttpServletRequest req){
+    csrf(req);
+    long uid=id(req.getSession());
+    if(db.update("UPDATE accounts SET profile_review='PENDING' WHERE id=? AND role='USER' AND profile_complete AND NOT guest AND profile_review IN ('NONE','REJECTED')",uid)!=1)
+      throw err(HttpStatus.CONFLICT,"Complete your profile or check review status");
   }
 
-  @PostMapping("/rooms")
-  @Transactional
-  public Map<String,Object> room(@RequestBody Map<String,Object> m,HttpServletRequest r){
-    csrf(r);long uid=id(r.getSession());ready(uid);
-    // Lock the owner row to prevent simultaneous requests exceeding the plan quota.
+  @PostMapping("/rooms/{rid}/open")
+  public void countOpen(@PathVariable long rid,HttpServletRequest req){
+    csrf(req);
+    long uid=id(req.getSession());
+    if(db.update("""
+      UPDATE rooms SET detail_opens=detail_opens+1
+      WHERE id=? AND owner_id<>? AND active AND review_state='APPROVED'
+        AND owner_id IN (SELECT id FROM accounts WHERE state='ACTIVE' AND role='USER' AND profile_complete
+          AND sample=? AND NOT guest AND (email_verified OR NOT ?))
+        AND NOT EXISTS(SELECT 1 FROM blocks WHERE (user_id=? AND target_id=rooms.owner_id)
+          OR (user_id=rooms.owner_id AND target_id=?))
+      """,rid,uid,config.demo,config.requireEmail,uid,uid)!=1)throw err(HttpStatus.NOT_FOUND,"Room unavailable");
+  }
+
+  private boolean postgis;
+  @PostConstruct void spatial(){
+    if(config.jdbc.startsWith("jdbc:postgresql:"))
+      postgis=Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS(SELECT 1 FROM pg_extension WHERE extname='postgis')",Boolean.class));
+  }
+
+  @GetMapping("/rooms")
+  public List<Map<String,Object>> rooms(HttpSession s,@RequestParam(defaultValue="") String q,
+      @RequestParam(defaultValue="") String area,@RequestParam(defaultValue="") String facility,@RequestParam(defaultValue="") String listedBy,
+      @RequestParam(defaultValue="0") int maxRent,@RequestParam(defaultValue="0") int offset,
+      @RequestParam(defaultValue="false") boolean mine,
+      @RequestHeader(value="X-Search-Lat",required=false) Double lat,
+      @RequestHeader(value="X-Search-Lng",required=false) Double lng,
+      @RequestParam(defaultValue="0") int radius){
+    long uid=id(s);var viewer=profile(uid);boolean demo=config.demo;
+    if(area.length()>100 || q.length()>100 || offset<0 || maxRent<0 || (!facility.isEmpty()&&!FACILITIES.contains(facility))
+        || !Set.of("","TENANT","OWNER").contains(listedBy))throw err(HttpStatus.BAD_REQUEST,"Invalid filters");
+    var args=new ArrayList<Object>(List.of(uid,uid,config.billingReady()?billing.provider():"disabled",
+        uid,demo,config.requireEmail,uid,uid,mine,uid,area,area,q,"%"+q.toLowerCase(Locale.ROOT)+"%",
+        listedBy,listedBy,maxRent,maxRent,facility,"%,"+facility+",%"));
+    String near="";
+    if(radius!=0){
+      if(!Set.of(1,5,10).contains(radius))throw err(HttpStatus.BAD_REQUEST,"Unsupported radius");
+      Geo.coordinate(lat,90);Geo.coordinate(lng,180);
+      near=Geo.within(postgis);
+      args.add(lng);args.add(lat);
+      if(!postgis)args.add(lat);
+      args.add(radius*1000.0);
+    }
+    args.add(offset);
+    var list=rows("""
+      SELECT r.id,r.map_lat,r.map_lng,r.owner_id,r.title,r.area,r.city,r.rent,r.deposit,r.available,r.type,
+             r.description,r.image,r.verified,r.active,r.review_state,
+             r.listed_by,r.vacancy_state,r.maintenance,r.furnishing,r.occupants,r.vacancies,
+             r.house_rules,r.facilities,r.paid_facilities,r.sleep,r.clean,r.smoke,r.pet,
+             (SELECT COUNT(*) FROM room_photos img WHERE img.room_id=r.id) AS photo_count,
+             CASE WHEN r.owner_id=? THEN r.detail_opens END AS detail_opens,
+             CASE WHEN r.owner_id=? THEN r.review_note END AS review_note,
+             p.name AS owner_name,a.sample,
+             EXISTS(SELECT 1 FROM subscriptions sub WHERE sub.user_id=a.id AND sub.plan_code='PRO'
+               AND sub.provider=CASE WHEN a.guest THEN 'demo' ELSE ? END
+               AND sub.status IN ('ACTIVE','CANCEL_AT_END') AND sub.period_end>CURRENT_TIMESTAMP) AS featured
+      FROM rooms r JOIN profiles p ON p.id=r.owner_id JOIN accounts a ON a.id=p.id
+      WHERE (r.owner_id=? OR (r.active AND r.review_state='APPROVED' AND a.state='ACTIVE'
+        AND a.profile_complete AND a.sample=? AND NOT a.guest AND a.role='USER'
+        AND (a.email_verified OR NOT ?)))
+      AND NOT EXISTS(SELECT 1 FROM blocks b WHERE (b.user_id=? AND b.target_id=a.id)
+        OR (b.target_id=? AND b.user_id=a.id))
+      AND r.vacancy_state<>'DELETED' AND (NOT ? OR r.owner_id=?) AND (?='' OR r.area=?)
+      AND (?='' OR LOWER(CONCAT(r.title,' ',r.area,' ',r.city)) LIKE ?)
+      AND (?='' OR r.listed_by=?) AND (?=0 OR r.rent<=?)
+      AND (?='' OR CONCAT(',',r.facilities,',',r.paid_facilities,',') LIKE ?)
+      """+near+" ORDER BY featured DESC,r.id DESC LIMIT 250 OFFSET ?",args.toArray());
+    for(var room:list){
+      if(radius!=0)room.put("distanceM",Math.round(Geo.distance(lat,lng,(double)room.get("mapLat"),(double)room.get("mapLng"))));
+      if(room.get("reviewNote")==null)room.remove("reviewNote");
+      if(Boolean.TRUE.equals(viewer.get("profileComplete")) && ((Number)room.get("ownerId")).longValue()!=uid){
+        List<String> matches=new ArrayList<>(),differences=new ArrayList<>();
+        for(String key:List.of("sleep","clean","pet","smoke")){
+          String expected=room.get(key).toString(),actual=viewer.get(key).toString();
+          if(expected.isBlank()||actual.isBlank()||expected.equals("Flexible")||actual.equals("Flexible"))continue;
+          (expected.equals(actual)?matches:differences).add(expected);
+        }
+        room.put("compatibility",Map.of("matches",matches,"discuss",differences,
+          "withinBudget",((Number)room.get("rent")).intValue()+((Number)room.get("maintenance")).intValue()
+            <=((Number)viewer.get("maxBudget")).intValue()));
+      }
+    }
+    return list;
+  }
+
+  private static final Set<String> FACILITIES=Set.of("Washing machine","Water purifier","Refrigerator",
+      "Furniture","Wi-Fi","Geyser","Parking","Kitchen appliances","Bed","Wardrobe","Air conditioning",
+      "Balcony","Lift","Power backup","Security","Study table","Housekeeping");
+  private String selections(Map<String,Object> data,String key,Set<String> allowed){
+    Object value=data.getOrDefault(key,List.of());
+    if(!(value instanceof List<?> list) || list.size()>allowed.size())
+      throw err(HttpStatus.BAD_REQUEST,"Invalid "+key);
+    Set<String> names=new LinkedHashSet<>();
+    for(Object item:list){
+      if(!(item instanceof String name)||!allowed.contains(name)||!names.add(name))
+        throw err(HttpStatus.BAD_REQUEST,"Invalid "+key);
+    }
+    return String.join(",",names);
+  }
+
+  private void quota(long uid,long exclude){
     db.queryForObject("SELECT id FROM accounts WHERE id=? FOR UPDATE",Long.class,uid);
     int limit=billing.roomLimit(uid);
-    if(db.queryForObject("SELECT COUNT(*) FROM rooms WHERE owner_id=? AND active=TRUE AND review_state<>'REJECTED'",Integer.class,uid)>=limit)
-      throw err(HttpStatus.CONFLICT,"Your plan allows "+limit+" active room listing(s). Unlist a room or upgrade.");
-    String review=Boolean.TRUE.equals(profile(uid).get("guest"))?"APPROVED":"PENDING";
-    long rid=insert("INSERT INTO rooms(owner_id,title,area,city,rent,deposit,available,type,description,image,verified,review_state) VALUES(?,?,?,?,?,?,?,?,?,?,FALSE,?)",
-       uid,required(m,"title",140),required(m,"area",100),required(m,"city",80),num(m,"rent",15000,1000,500000),num(m,"deposit",0,0,2000000),date(m,"available",LocalDate.now().toString()),choice(m,"type","Private room",Set.of("Private room","Shared room","Entire flat")),required(m,"description",1000),"/images/room3.jpg",review);
+    if(db.queryForObject("SELECT COUNT(*) FROM rooms WHERE owner_id=? AND active AND id<>?",Integer.class,uid,exclude)>=limit)
+      throw err(HttpStatus.CONFLICT,"Your plan allows "+limit+" active listing(s). Pause another listing first.");
+  }
+
+  @PostMapping("/rooms") @Transactional
+  public Map<String,Object> room(@RequestBody Map<String,Object> m,HttpServletRequest r){
+    return saveRoom(null,m,r);
+  }
+
+  @PutMapping("/rooms/{rid}") @Transactional
+  public Map<String,Object> editRoom(@PathVariable long rid,@RequestBody Map<String,Object> m,HttpServletRequest r){
+    return saveRoom(rid,m,r);
+  }
+
+  private Map<String,Object> saveRoom(Long rid,Map<String,Object> m,HttpServletRequest r){
+    csrf(r);
+    long uid=id(r.getSession());
+    ready(uid);
+    if(!"USER".equals(profile(uid).get("role")))throw err(HttpStatus.FORBIDDEN,"Use a member account");
+    String included=selections(m,"facilities",FACILITIES),paid=selections(m,"paidFacilities",FACILITIES);
+    if(!included.isEmpty()&&!paid.isEmpty()&&!Collections.disjoint(Arrays.asList(included.split(",")),Arrays.asList(paid.split(","))))
+      throw err(HttpStatus.BAD_REQUEST,"Choose one price per facility");
+    String title=required(m,"title",140),area=required(m,"area",100),city=required(m,"city",80),
+      type=choice(m,"type","Private room",Set.of("Private room","Shared room","Entire flat")),
+      available=date(m,"available",LocalDate.now().toString()),description=required(m,"description",1000);
+    int rent=num(m,"rent",15000,1000,500000),deposit=num(m,"deposit",0,0,2000000);
+    String review=config.demo?"APPROVED":"PENDING";
+    if(rid==null){
+      quota(uid,0);
+      rid=insert("INSERT INTO rooms(owner_id,title,area,city,rent,deposit,available,type,description,image,verified,review_state) VALUES(?,?,?,?,?,?,?,?,?,?,FALSE,?)",
+         uid,title,area,city,rent,deposit,available,type,description,"/images/room3.jpg",review);
+    }
+    if(db.update("""
+      UPDATE rooms SET title=?,area=?,city=?,rent=?,deposit=?,available=?,type=?,description=?,
+        listed_by=?,maintenance=?,furnishing=?,occupants=?,vacancies=?,house_rules=?,facilities=?,paid_facilities=?,
+        sleep=?,clean=?,smoke=?,pet=?,review_state=?,review_note='',verified=FALSE
+      WHERE id=? AND owner_id=? AND vacancy_state<>'DELETED'
+      """,title,area,city,rent,deposit,available,type,description,
+      choice(m,"listedBy","TENANT",Set.of("TENANT","OWNER")),num(m,"maintenance",0,0,500000),
+      choice(m,"furnishing","Unspecified",Set.of("Unspecified","Fully furnished","Semi-furnished","Unfurnished")),
+      num(m,"occupants",1,0,100),num(m,"vacancies",1,1,100),text(m,"houseRules","",1000),included,paid,
+      preference(m,"sleep",SLEEP),preference(m,"clean",CLEAN),preference(m,"smoke",SMOKE),preference(m,"pet",PET),
+      review,rid,uid)!=1)throw err(HttpStatus.NOT_FOUND,"Listing unavailable");
+    db.update("UPDATE visits SET address=NULL,revision=revision+1 WHERE room_id=? AND address IS NOT NULL",rid);
+    if(m.containsKey("mapLat")||m.containsKey("mapLng")){
+      boolean clear=m.get("mapLat")==null&&m.get("mapLng")==null;
+      db.update("UPDATE rooms SET map_lat=?,map_lng=? WHERE id=?",clear?null:Geo.approximate(m.get("mapLat"),90),
+          clear?null:Geo.approximate(m.get("mapLng"),180),rid);
+    }
     return first("SELECT * FROM rooms WHERE id=?",rid);
   }
 
-  @DeleteMapping("/rooms/{rid}")
-  public Map<String, Object> unlist(@PathVariable long rid, HttpServletRequest r) {
+  private String preference(Map<String,Object> data,String key,Set<String> choices){
+    return text(data,key,"",40).isBlank()?"":choice(data,key,"",choices);
+  }
+
+  @PutMapping("/rooms/{rid}/state") @Transactional
+  public Map<String,Object> state(@PathVariable long rid,@RequestBody Map<String,Object> m,HttpServletRequest r){
     csrf(r);
-    if (db.update(
-            "UPDATE rooms SET active=FALSE WHERE id=? AND owner_id=?", rid, id(r.getSession()))
-        != 1) throw err(HttpStatus.NOT_FOUND, "Room not found");
-    return Map.of("ok", true);
+    long uid=id(r.getSession());
+    String state=choice(m,"state","",Set.of("OPEN","PAUSED","FILLED"));
+    if(state.equals("OPEN")){ready(uid);quota(uid,rid);}
+    if(db.update("UPDATE rooms SET active=?,vacancy_state=? WHERE id=? AND owner_id=? AND vacancy_state<>'DELETED'",
+        state.equals("OPEN"),state,rid,uid)!=1)throw err(HttpStatus.NOT_FOUND,"Listing unavailable");
+    db.update("UPDATE visits SET address=NULL,revision=revision+1 WHERE room_id=? AND address IS NOT NULL",rid);
+    return Map.of("state",state);
+  }
+
+  @DeleteMapping("/rooms/{rid}") @Transactional
+  public Map<String,Object> unlist(@PathVariable long rid,HttpServletRequest r){
+    csrf(r);
+    if(db.update("UPDATE rooms SET active=FALSE,vacancy_state='DELETED' WHERE id=? AND owner_id=? AND vacancy_state<>'DELETED'",
+         rid,id(r.getSession()))!=1)throw err(HttpStatus.NOT_FOUND,"Listing unavailable");
+    db.update("UPDATE visits SET address=NULL,revision=revision+1 WHERE room_id=? AND address IS NOT NULL",rid);
+    return Map.of("ok",true);
   }
 
   @GetMapping("/agreements")
@@ -773,6 +1006,7 @@ public class ApiController {
     long uid = id(r.getSession());
     if (!visiblePeer(uid, target)) throw err(HttpStatus.BAD_REQUEST, "Unavailable profile");
     try{db.update("INSERT INTO blocks(user_id,target_id) VALUES(?,?)",uid,target);}catch(DuplicateKeyException ignored){}
+    db.update("UPDATE visits SET address=NULL,revision=revision+1 WHERE address IS NOT NULL AND connection_id IN (SELECT id FROM connections WHERE (sender=? AND receiver=?) OR (sender=? AND receiver=?))",uid,target,target,uid);
     return Map.of("ok", true);
   }
 

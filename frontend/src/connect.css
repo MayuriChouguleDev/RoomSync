@@ -1,0 +1,26 @@
+.room-map{height:clamp(225px,36vh,420px);border-radius:18px;background:#e1ece6;isolation:isolate;z-index:0;width:100%}
+.nearby,.visit-request,.location-card,.share-panel,.missed{padding:14px;border:1px solid #cee0d7;border-radius:16px;background:white;margin:10px 0;color:#163e35}
+.rent-pin span{display:block;background:#143e35;color:#fff;font-weight:750;text-align:center;border-radius:18px;padding:6px;box-shadow:0 3px 7px #18372d45}
+.here-pin span{background:#ffcf75;color:#243c33}
+.map-controls,.rtc-tools,.sharing{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.rtc-tools{padding:7px;justify-content:center}
+.rtc-tools button,.sharing button,.map-controls button,.share-panel select{display:inline-flex;align-items:center;gap:4px;background:#e5f2ea;color:#113c32;border:1px solid #b8d4c6;border-radius:16px;min-height:40px;padding:8px 11px;font-weight:650;font-size:13px}
+.map-controls button[aria-pressed=true]{background:#183e35;color:#fff}
+.rtc-tools button:disabled{opacity:.62}
+.sharing,.call-panel{position:fixed;z-index:3001;box-shadow:0 18px 55px #0c251d42;left:50%;transform:translateX(-50%);padding:16px;border-radius:24px;background:#123c34;color:white;max-height:85dvh;overflow:auto;text-align:center}
+.sharing{top:8px;width:max-content;max-width:98vw;font-size:13px;justify-content:center;z-index:3002}
+.call-panel{top:16%;width:min(530px,96vw)}
+.call-panel h2,.call-panel p{color:white;margin:8px}
+.rtc-tools .hangup,.sharing button{background:#a7243b;color:white;border-color:#a7243b}
+.streams{position:relative}
+.remote-view{width:100%;max-height:48dvh;object-fit:contain;background:#081913;border-radius:18px}
+.self-view{width:27%;border-radius:12px;border:2px solid white}
+.remote-view+.self-view{position:absolute;right:10px;bottom:14px}
+.audio-stream video{height:1px;width:1px}
+.location-card,.share-panel{margin:0 8px;max-height:42vh;overflow:auto;flex-shrink:0}
+.location-card summary{cursor:pointer}
+.visits article{margin:14px 0;overflow-wrap:anywhere}
+.visits .btn,.visit-request .btn{margin:8px 4px 8px 0}
+.chat-main{overflow-y:auto}
+.chat-main .chat-messages{min-height:90px}
+@media(max-width:600px){.rtc-tools button{font-size:11px;padding:6px}.rtc-tools{gap:3px}.room-map{height:240px}.sharing{font-size:12px;padding:8px}.call-panel{padding:10px}.chat-main .rtc-tools svg{display:none}}

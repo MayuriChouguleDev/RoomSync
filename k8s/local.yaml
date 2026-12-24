@@ -1,0 +1,110 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: roomsync-config}
+data:
+  DB_HOST: rooms-db
+  DB_USERNAME: roomsync
+  DB_NAME: roomsync
+  DB_SSLMODE: disable
+  DB_POOL_SIZE: "4"
+  PUBLIC_URL: http://127.0.0.1:18080
+  ROOMSYNC_ENV: demo
+  DEMO_ENABLED: "true"
+  BILLING_MODE: disabled
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: pg-data}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: rooms-db}
+spec:
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: rooms-db}}
+  template:
+    metadata: {labels: {app: rooms-db}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          image: postgres:16
+          env:
+            - {name: POSTGRES_DB, value: roomsync}
+            - {name: POSTGRES_USER, value: roomsync}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: db-access, key: DB_PASSWORD}}
+          ports: [{containerPort: 5432}]
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
+          readinessProbe: {exec: {command: [pg_isready, -U, roomsync]}}
+          livenessProbe: {exec: {command: [pg_isready, -U, roomsync]}, initialDelaySeconds: 60}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: pg-data}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: rooms-db}
+spec:
+  selector: {app: rooms-db}
+  ports: [{port: 5432}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: roomsync}
+spec:
+  replicas: 1
+  strategy:
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector: {matchLabels: {app: roomsync}}
+  template:
+    metadata: {labels: {app: roomsync}}
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+        - name: wait-postgres
+          image: postgres:16
+          command: ["sh", "-c", "until pg_isready -h rooms-db -U roomsync -d roomsync; do sleep 2; done"]
+          securityContext:
+            runAsUser: 999
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+      containers:
+        - name: roomsync
+          image: roomsync:local
+          imagePullPolicy: Never
+          securityContext:
+            runAsUser: 999
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          envFrom:
+            - configMapRef: {name: roomsync-config}
+            - secretRef: {name: db-access}
+          ports: [{containerPort: 10000}]
+          startupProbe:
+            httpGet: {path: /api/health, port: 10000}
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe: {httpGet: {path: /api/health, port: 10000}, timeoutSeconds: 4}
+          livenessProbe: {httpGet: {path: /api/public/config, port: 10000}, timeoutSeconds: 5}
+          resources:
+            requests: {cpu: 250m, memory: 384Mi}
+            limits: {cpu: "2", memory: 768Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: roomsync}
+spec:
+  selector: {app: roomsync}
+  ports: [{port: 80, targetPort: 10000}]

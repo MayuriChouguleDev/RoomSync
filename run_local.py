@@ -5,15 +5,18 @@ env=os.environ.copy()
 env.setdefault("ML_TOKEN",secrets.token_urlsafe(32))
 env.setdefault("ML_BIND","127.0.0.1");env.setdefault("ML_PORT","8091")
 env.setdefault("ML_URL","http://127.0.0.1:"+env["ML_PORT"])
-env.setdefault("DEMO_ENABLED","true")
+if env.get("ROOMSYNC_ENV")=="demo":
+    env["DEMO_ENABLED"]="true"
+    env["DB_JDBC_URL"]="jdbc:h2:mem:demo;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE"
 env.setdefault("BILLING_MODE","test")
 env.setdefault("PUBLIC_URL","http://localhost:"+env.get("PORT","8080"))
-cp=os.pathsep.join([str(root/"runtime/roomsync.jar"),str(root/"runtime/lib/*")])
+jar=root/"target/roomsync-2.0.0-exec.jar"
+if not jar.exists():sys.exit("Build frontend and run mvn package first. See IMPLEMENTATION_PLAN.md")
 ml=subprocess.Popen([sys.executable,str(root/"ml-service/server.py")],cwd=root,env=env)
 java=None
 try:
     print("RoomSync: "+env["PUBLIC_URL"],flush=True)
-    java=subprocess.Popen(["java","-Djava.awt.headless=true","-cp",cp,"com.roomsync.RoomSyncApplication"],cwd=root,env=env)
+    java=subprocess.Popen(["java","-Djava.awt.headless=true","-jar",str(jar)],cwd=root,env=env)
     while ml.poll() is None and java.poll() is None:time.sleep(.5)
 except KeyboardInterrupt:pass
 finally:

@@ -10,7 +10,7 @@ FROM maven:3.9.9-eclipse-temurin-21 AS java-build
 WORKDIR /project
 COPY pom.xml ./
 COPY src/main/java ./src/main/java
-COPY src/main/resources/application.properties src/main/resources/schema.sql ./src/main/resources/
+COPY src/main/resources/ ./src/main/resources/
 COPY src/test ./src/test
 COPY --from=frontend-build /project/src/main/resources/static ./src/main/resources/static
 RUN mvn -B clean package
@@ -21,10 +21,10 @@ WORKDIR /app
 ARG ENABLE_SKLEARN=false
 COPY ml-service/requirements.txt /tmp/requirements.txt
 RUN if [ "$ENABLE_SKLEARN" = "true" ]; then python3 -m venv /opt/ml && /opt/ml/bin/pip install --no-cache-dir -r /tmp/requirements.txt; fi
-COPY --from=java-build /project/target/roomsync-2.0.0.jar ./roomsync.jar
+COPY --from=java-build /project/target/roomsync-2.0.0-exec.jar ./roomsync.jar
 COPY ml-service ./ml-service
 COPY deploy/entrypoint.sh ./entrypoint.sh
-RUN chmod +x entrypoint.sh && groupadd -r roomsync && useradd -r -g roomsync -d /app roomsync && chown -R roomsync:roomsync /app
+RUN sed -i 's/\r$//' entrypoint.sh && chmod +x entrypoint.sh && groupadd -r roomsync && useradd -r -g roomsync -d /app roomsync && chown -R roomsync:roomsync /app
 USER roomsync
 ENV PORT=10000 BIND_ADDRESS=0.0.0.0 ML_BIND=127.0.0.1 ML_PORT=8091 ML_URL=http://127.0.0.1:8091 JAVA_TOOL_OPTIONS="-Xmx180m -XX:MaxMetaspaceSize=130m -XX:+UseSerialGC -Djava.awt.headless=true"
 EXPOSE 10000

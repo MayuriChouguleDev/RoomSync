@@ -21,8 +21,28 @@ public class CloudSettings {
  @Value("${roomsync.mail.sender}") public String mailSender;
  @Value("${roomsync.require-email-verification}") public boolean requireEmail;
  @Value("${roomsync.contact-email}") public String contact;
- public boolean mailReady(){return !mailKey.isBlank()&&!mailSender.isBlank();}
+ @Value("${roomsync.environment}") String environment;
+ @Value("${server.servlet.session.cookie.secure}") boolean secure;
+ @Value("${spring.datasource.url}") String jdbc;
+ @Value("${DEV_MAILBOX:false}") boolean mailbox;
+ @Value("${server.address}") String bind;
+ @jakarta.annotation.PostConstruct
+ void validate(){
+   if(mailbox&&(!"development".equals(environment)||!"127.0.0.1".equals(bind)||!jdbc.startsWith("jdbc:h2:mem:")))
+     throw new IllegalStateException("Development mailbox requires loopback and disposable H2");
+   if(!java.util.Set.of("development","demo","production").contains(environment))
+     throw new IllegalStateException("Unknown ROOMSYNC_ENV");
+   if("production".equals(environment)){
+     requireEmail=true;
+     if(demo || !secure || !mailReady() || !jdbc.startsWith("jdbc:postgresql:") ||
+        !publicUrl.matches("https://[a-zA-Z0-9.-]+(:[0-9]+)?/?"))
+       throw new IllegalStateException("Production requires PostgreSQL, HTTPS, secure cookies, mail and demo disabled");
+   }
+   if(demo != "demo".equals(environment) || (demo && (!adminEmail.isBlank() || mailReady())))
+     throw new IllegalStateException("Demo needs a dedicated environment without mail or admin");
+ }
+ public boolean mailReady(){return mailbox||!mailKey.isBlank()&&!mailSender.isBlank();}
  public boolean billingReady(){
-   return (billingMode.equals("test")||billingMode.equals("live")) && billingKey.startsWith("rzp_"+billingMode+"_")&&!billingSecret.isBlank()&&!webhookSecret.isBlank()&&plusPlan.matches("plan_[A-Za-z0-9]+")&&proPlan.matches("plan_[A-Za-z0-9]+")&&!plusPlan.equals(proPlan);
+   return billingMode.equals("test") && billingKey.startsWith("rzp_"+billingMode+"_")&&!billingSecret.isBlank()&&!webhookSecret.isBlank()&&plusPlan.matches("plan_[A-Za-z0-9]+")&&proPlan.matches("plan_[A-Za-z0-9]+")&&!plusPlan.equals(proPlan);
  }
 }

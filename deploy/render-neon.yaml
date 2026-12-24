@@ -20,16 +20,14 @@ services:
         value: "true"
       - key: FORWARDED_HEADERS_STRATEGY
         value: framework
+      - key: ROOMSYNC_ENV
+        value: demo
       - key: DEMO_ENABLED
         value: "true"
       - key: REQUIRE_EMAIL_VERIFICATION
         value: "false"
       - key: BILLING_MODE
         value: test
-      - key: ADMIN_EMAIL
-        sync: false
-      - key: ADMIN_PASSWORD
-        sync: false
       - key: CONTACT_EMAIL
         sync: false
       - key: ML_TOKEN
