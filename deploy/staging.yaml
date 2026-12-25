@@ -1,0 +1,73 @@
+# Separate private resources. Requires approval before creation.
+services:
+  - type: pserv
+    runtime: docker
+    name: roomsync-qa-private
+    region: singapore
+    plan: 0.5c-512mb
+    branch: feature/roomsync-private-visits-20261224
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: DB_HOST
+        fromDatabase:
+          name: roomsync-qa-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: roomsync-qa-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: roomsync-qa-db
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: roomsync-qa-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: roomsync-qa-db
+          property: password
+      - key: DB_SSLMODE
+        value: require
+      - key: BIND_ADDRESS
+        value: 0.0.0.0
+      - key: ROOMSYNC_ENV
+        value: production
+      - key: REQUIRE_EMAIL_VERIFICATION
+        value: "true"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DEMO_ENABLED
+        value: "false"
+      - key: BILLING_MODE
+        value: disabled
+      - key: ML_TOKEN
+        generateValue: true
+      - key: PUBLIC_URL
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: STUN_URL
+        sync: false
+      - key: TURN_URL
+        sync: false
+      - key: TURN_SECRET
+        sync: false
+      - key: MAPTILER_PUBLIC_KEY
+        sync: false
+databases:
+  - name: roomsync-qa-db
+    region: singapore
+    plan: basic-256mb
+    postgresMajorVersion: "16"
+    databaseName: roomsyncqa
+    user: roomsyncqa
+    ipAllowList: []

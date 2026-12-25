@@ -24,6 +24,7 @@ class WorkflowTest {
     @org.junit.jupiter.api.io.TempDir static java.nio.file.Path objects;
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties){
+        properties.add("PHOTO_S3_BUCKET",()->"");
         properties.add("PHOTO_VOLUME",()->objects.toString());
         properties.add("DEV_MAILBOX",()->false);
         String pass=System.getenv("RS_TEST_PASSWORD");
@@ -34,7 +35,14 @@ class WorkflowTest {
         properties.add("spring.datasource.password",()->pass==null?"":pass);
     }
     @Autowired MockMvc mvc;
+    // Each JUnit instance represents an independent test client behind its own address.
+    private static final java.util.concurrent.atomic.AtomicInteger clients=new java.util.concurrent.atomic.AtomicInteger();
+    private final String clientIp="192.0.2."+clients.incrementAndGet();
+    private final org.springframework.test.web.servlet.request.RequestPostProcessor address=req->{
+        req.setRemoteAddr(clientIp);return req;
+    };
     @Autowired ObjectMapper json;
+    @Autowired MountedPhotos photos;
     @Autowired JdbcTemplate db;
     @Autowired CloudSettings settings;
     @org.springframework.test.context.bean.override.mockito.MockitoSpyBean BillingService billing;
@@ -42,16 +50,66 @@ class WorkflowTest {
     JsonNode request(User user,AbstractMockHttpServletRequestBuilder<?> req,Object body,int status) throws Exception {
         if(user!=null)req.session(user.session).header("X-CSRF-Token",user.token);
         if(body!=null)req.contentType("application/json").content(json.writeValueAsBytes(body));
-        var response=mvc.perform(req).andExpect(status().is(status)).andReturn().getResponse();
+        var response=mvc.perform(req.with(address)).andExpect(status().is(status)).andReturn().getResponse();
         return json.readTree(response.getContentAsByteArray());
     }
     User register(String name)throws Exception{
         var data=Map.of("name",name,"email",UUID.randomUUID()+"@example.test","password","Testing-only-234","acceptTerms",true);
-        var result=mvc.perform(post("/api/auth/register").contentType("application/json")
+        var result=mvc.perform(post("/api/auth/register").with(address).contentType("application/json")
             .content(json.writeValueAsBytes(data))).andExpect(status().isOk()).andReturn();
         var value=json.readTree(result.getResponse().getContentAsByteArray());
         return new User((MockHttpSession)result.getRequest().getSession(),value.at("/profile/id").asLong(),value.get("csrf").asText());
     }
+    @Test void eraseOnlySelfAndRetryMedia() throws Exception {
+        User owner=register("Delete fixture"),peer=register("Survivor");
+        String endpoint="/api/auth/delete";
+        var body=Map.of("password","Testing-only-234","confirm","DELETE MY ACCOUNT");
+        var stale=new MockHttpSession();
+        stale.setAttribute("uid",owner.id);stale.setAttribute("epoch",owner.session.getAttribute("epoch"));
+        mvc.perform(post(endpoint).session(owner.session).contentType("application/json").content(json.writeValueAsBytes(body))).andExpect(status().isForbidden());
+        request(owner,post(endpoint),Map.of("password","Incorrect-234","confirm","DELETE MY ACCOUNT"),400);
+        request(owner,post(endpoint),Map.of("password","Testing-only-234","confirm","DELETE"),400);
+        request(peer,post(endpoint),Map.of("password","Testing-only-234","confirm","DELETE MY ACCOUNT","id",owner.id),400);
+        db.update("UPDATE accounts SET role='ADMIN' WHERE id=?",owner.id);
+        request(owner,post(endpoint),body,403);
+        db.update("UPDATE accounts SET role='USER' WHERE id=?",owner.id);
+        long sub=access.insert("INSERT INTO subscriptions(user_id,plan_code,provider,status,amount_paise) VALUES(?,'PLUS','razorpay-test','ACTIVE',100)",owner.id);
+        request(owner,post(endpoint),body,409);
+        db.update("UPDATE subscriptions SET status='CANCELLED' WHERE id=?",sub);
+        db.update("INSERT INTO payment_receipts(payment_id,subscription_id) VALUES(?,?)",UUID.randomUUID().toString(),sub);
+        long room=access.insert("INSERT INTO rooms(owner_id,title,area,city,rent,deposit,available,type,description,image) VALUES(?,'Test','A','B',1000,500,'Now','Room','Test','image')",owner.id);
+        String key=UUID.randomUUID()+".jpg";
+        var folder=java.nio.file.Files.createDirectory(objects.resolve(key));
+        var obstacle=java.nio.file.Files.createFile(folder.resolve("retry"));
+        db.update("INSERT INTO room_photos(room_id,position_no,photo,object_key) VALUES(?,0,?,?)",room,new byte[]{1},key);
+        long cid=access.insert("INSERT INTO connections(sender,receiver,status) VALUES(?,?,'ACCEPTED')",owner.id,peer.id);
+        db.update("INSERT INTO messages(connection_id,sender,body) VALUES(?,?,'Private')",cid,peer.id);
+        db.update("INSERT INTO visits(room_id,connection_id,guest_id,proposed_by,starts,mode,state,address) VALUES(?,?,?,?,?,'IN_PERSON','ACCEPTED','Private')",room,cid,peer.id,peer.id,System.currentTimeMillis()+600000);
+        long group=access.insert("INSERT INTO households(leader,title,preference,capacity) VALUES(?,'Home','Private',3)",owner.id);
+        for(User member:List.of(owner,peer)){
+            db.update("INSERT INTO household_members(household,member_id,membership) VALUES(?,?,'JOINED')",group,member.id);
+            db.update("INSERT INTO household_chat(household,sender,body) VALUES(?,?,'Test')",group,member.id);
+        }
+        request(owner,post(endpoint),body,200);
+        assertTrue(owner.session.isInvalid());
+        mvc.perform(get("/api/me").session(stale)).andExpect(status().isUnauthorized());
+        request(peer,get("/api/me"),null,200);
+        assertEquals(peer.id,db.queryForObject("SELECT leader FROM households WHERE id=?",Long.class,group));
+        assertEquals(1,db.queryForObject("SELECT COUNT(*) FROM household_chat WHERE household=?",Integer.class,group));
+        assertTrue(access.rows("SELECT id FROM accounts WHERE id=?",owner.id).isEmpty());
+        assertTrue(access.rows("SELECT id FROM rooms WHERE id=?",room).isEmpty());
+        assertTrue(access.rows("SELECT id FROM messages WHERE connection_id=?",cid).isEmpty());
+        assertTrue(access.rows("SELECT id FROM visits WHERE connection_id=?",cid).isEmpty());
+        assertTrue(access.rows("SELECT payment_id FROM payment_receipts WHERE subscription_id=?",sub).isEmpty());
+        photos.cleanup();
+        assertEquals(1,db.queryForObject("SELECT attempts FROM media_cleanup WHERE object_key=?",Integer.class,key));
+        java.nio.file.Files.delete(obstacle);
+        db.update("UPDATE media_cleanup SET retry_at=0 WHERE object_key=?",key);
+        photos.cleanup();
+        assertFalse(java.nio.file.Files.exists(folder));
+        assertTrue(access.rows("SELECT object_key FROM media_cleanup WHERE object_key=?",key).isEmpty());
+    }
+
     @Test void boundaries() throws Exception {
         User u=register("Isha Mehta");
         mvc.perform(put("/api/profile").session(u.session).contentType("application/json").content("{}")).andExpect(status().isForbidden());
@@ -174,6 +232,7 @@ class WorkflowTest {
         }
         request(seeker,get(path+"/photo?position=1"),null,404);
         request(host,delete(path+"/photo"),null,200);
+        photos.cleanup();
         try(var files=java.nio.file.Files.list(objects)){assertEquals(0,files.count());}
         request(host,delete(path),null,200);
         request(host,put(path),room,404);

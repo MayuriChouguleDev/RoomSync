@@ -139,6 +139,12 @@ public class PrivateChannel extends TextWebSocketHandler {
             }
         }catch(Exception ex){emit(socket,Map.of("type","error","reason","Session unavailable or unauthorized"));}
     }
+    synchronized void revoke(long uid){
+        for(Link link:List.copyOf(links.values()))
+            if(link.from==uid||link.to==uid)close(link,"revoked");
+        var ws=online.remove(uid);
+        if(ws!=null)try{ws.close(CloseStatus.POLICY_VIOLATION);}catch(Exception ignored){}
+    }
     @Scheduled(fixedDelay=2000)
     synchronized void sweep(){
         long now=clock.millis();

@@ -18,6 +18,7 @@ function Media({stream,local=false}){
   return <><video autoPlay playsInline muted={local} ref={ref} className={local?"self-view":"remote-view"}/>
     {blocked&&<button onClick={play}>Play call media</button>}</>;
 }
+const mediaAvailable=()=>Boolean(window.RTCPeerConnection&&navigator.mediaDevices?.getUserMedia);
 const stamp=()=>crypto.randomUUID();
 export function usePrivate(me,csrf,api,connections,notify,enabled){
   const [ready,setReady]=useState(false),[call,setCall]=useState(null),[sharing,setSharing]=useState(null),
@@ -102,7 +103,7 @@ export function usePrivate(me,csrf,api,connections,notify,enabled){
     }catch{notify("Other camera unavailable","error")}
   }
   function ring(cid,video){
-    if(!ready||current.current){notify("Calling unavailable","error");return}
+    if(!mediaAvailable()||!ready||current.current){notify("Calling unavailable","error");return}
     const c={id:stamp(),cid,outgoing:true,status:"Calling",video,queue:[]};
     current.current=c;setCall(c);
     if(!send(c,"ring",{video}))fail(c,"Offline");
@@ -141,7 +142,7 @@ export function usePrivate(me,csrf,api,connections,notify,enabled){
     if(m.type==="ready"){setReady(true);refreshMissed();return}
     if(m.type==="error"){notify(m.reason,"error");if(c)end();if(s)stop();return}
     if(m.type==="ring"){
-      if(c){send(m,"end");return}
+      if(c||!mediaAvailable()){send(m,"end");return}
       current.current={...m,status:"Incoming",queue:[]};setCall(current.current);return;
     }
     if(m.type==="sharing"&&s?.id===m.id){watch(s);return}
@@ -205,10 +206,11 @@ export function usePrivate(me,csrf,api,connections,notify,enabled){
   function controls(cid){
     const loc=locations[cid];
     return <><div className="rtc-tools">
-      <button disabled={!ready||!!call} onClick={()=>ring(cid,false)}><Phone size={16}/>Voice call</button>
-      <button disabled={!ready||!!call} onClick={()=>ring(cid,true)}><Video size={16}/>Video call</button>
+      <button disabled={!mediaAvailable()||!ready||!!call} onClick={()=>ring(cid,false)}><Phone size={16}/>Voice call</button>
+      <button disabled={!mediaAvailable()||!ready||!!call} onClick={()=>ring(cid,true)}><Video size={16}/>Video call</button>
       <button disabled={!ready||!!sharing} onClick={()=>setPicker(picker===cid?null:cid)}><MapPin size={16}/>Share location</button>
     </div>
+    {!mediaAvailable()&&<small role="status">This browser does not support calls. Try another browser over HTTPS.</small>}
     {!ready&&<small role="status">Calls and location sharing unavailable. Check your connection or reload this tab.</small>}
     {picker===cid&&<div className="share-panel"><p>Share your precise GPS position with {person(cid)} only. A snapshot expires after five minutes. Switching tabs stops sharing.</p>
       <select aria-label="Sharing duration" value={minutes} onChange={e=>setMinutes(Number(e.target.value))}>

@@ -52,3 +52,7 @@ Paths below are relative to /api. Send the session cookie and include the config
 - GET /visits lists authorized history. POST /visits takes roomId, connectionId, starts (epoch milliseconds within 180 days) and mode IN_PERSON or VIDEO. PUT /visits/{id} takes current revision and action ACCEPT, DECLINE, CANCEL, RESCHEDULE (include starts) or ADDRESS (host only, omit address to revoke). Refresh on 409. Accepted slots occupy one hour.
 - GET /calls/{cid}/ice issues RTC configuration. GET /calls/missed lists recent calls. DELETE /calls/missed/{id} dismisses one for its recipient.
 - Open WSS /api/private-events with the exact app origin and session cookie. Send JSON with type hello and csrf, then wait for ready. Further frames carry type, cid and a UUID id per call or share. Use ring with video boolean, accept, offer/answer/ice with value and end. Location uses share with minutes 0, 15, 30 or 60. Wait for sharing before position frames with lat and lng. Send stop to revoke. Discard state on stopped, ended, disconnect or expiry. Never log payloads.
+
+## Permanent deletion
+
+POST /api/auth/delete accepts exactly password and confirm. The required value of confirm is DELETE MY ACCOUNT. Use the signed-in session and CSRF header. The current password is checked on every request. A successful 200 has no body. A 400 indicates invalid confirmation or authentication input, 403 denies privileged or demo users or failed CSRF, and 409 indicates unresolved billing. The server determines identity exclusively from the session. Deactivation remains separate.

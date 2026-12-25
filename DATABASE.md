@@ -40,3 +40,7 @@ For existing photos, first rehearse on a restored snapshot. Record row, position
 ## Visits and spatial deployment
 
 V10 adds visits, missed_calls and rounded pins. Enable PostGIS before PostgreSQL V11. Verify with SELECT indexdef FROM pg_indexes WHERE indexname='rooms_nearby'. If V11 ran without PostGIS, apply its index statement once under DBA change control after enabling the extension and restart. Preserve Flyway checksums. H2 uses distance math. Live GPS and call media have no database columns.
+
+## V12 and deletion
+
+media_cleanup is a transactional outbox for deleted mirrors. It contains only a random file key, attempt count and retry timestamp. Back up the outbox with the database. Preserve the private bucket and volume mapping until all outstanding objects have been reconciled. Never use object keys for public access.

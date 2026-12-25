@@ -9,7 +9,7 @@ url="http://127.0.0.1:"+port
 env=dict(os.environ,DB_JDBC_URL="jdbc:h2:mem:mail;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE",
          ROOMSYNC_ENV="development",ADMIN_EMAIL="",ADMIN_PASSWORD="",DEV_MAILBOX="false",
          REQUIRE_EMAIL_VERIFICATION="false",DEMO_ENABLED="false",BILLING_MODE="disabled",DB_USERNAME="sa",
-         DB_PASSWORD="",PUBLIC_URL=url,BIND_ADDRESS="127.0.0.1",PORT=port,PHOTO_VOLUME="",MAIL_FROM="",RESEND_API_KEY="")
+         DB_PASSWORD="",PUBLIC_URL=url,BIND_ADDRESS="127.0.0.1",PORT=port,PHOTO_S3_BUCKET="",PHOTO_VOLUME="",MAIL_FROM="",RESEND_API_KEY="")
 client=urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
 def call(path,data=None,status=200,csrf=""):
     req=urllib.request.Request(url+"/api/"+path,None if data is None else json.dumps(data).encode(),

@@ -104,3 +104,7 @@ Other modified paths include pom.xml, application.properties, .env.example, fron
 2. **High.** Connect and test the hosted billing callback in an approved test environment before offering paid plans. Validate webhook delivery and provider reconciliation. Review account abuse and moderation races. Establish shared sessions and distributed socket routing before horizontal scaling.
 3. **Medium.** Broaden accessibility and physical device coverage, implement full message text search, batch group queries, test aim-specific compatibility datasets, migrate legacy images only after checksum verification and add automated storage reconciliation.
 4. **Required.** Verify calls over the production relay and physical device location permissions before release.
+
+## 25 December release candidate
+
+Permanent deletion, durable media retirement, AWS S3 mirror configuration, locality lookup and private staging preparation are implemented. See TEST_REPORT.md for the two-account workflow and physical test boundaries. The next phase requires an approved private hosting budget, identity gateway, provider configuration and physical relay tests. Review backup erasure, moderation holds and provider retention before handling real users. Main and public deployment remain gated.

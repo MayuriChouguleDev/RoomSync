@@ -77,3 +77,23 @@ After the first scan the project moved to Spring Boot 4.2.1, Jackson 3 and Tomca
 The local test now feeds Chrome a deterministic moving luminance pattern and checks actual incoming audio tracks and decoded video dimensions in both processes. Two consecutive local runs passed after the fixture change, followed by an expanded run asserting all ten included facilities in the mobile-sized detail view. Browser regression checks include denied GPS, a literal HTML payload, a SQL-like search string, HTTP 429, and axe WCAG 2.0/2.1 A and AA checks on room details and desktop conversation. No violations were reported in these two samples. This is partial coverage. Synthetic inputs cannot establish physical device or carrier reliability.
 
 Gitleaks scanned five commits through 4610465 with no findings. The PostGIS catalog contained rooms_nearby. The disposable test container and its generated password were removed. No external deployment or provider validation was performed.
+
+## 25 December · v2.0.0-rc.1
+
+The deletion build passed 24 tests in each Maven run with H2 and PostgreSQL 16.4/PostGIS. These overlap. The 11 WorkflowTest cases switch database engines. The new deletion case checks incorrect confirmation and password, CSRF, injected target ID, administrator denial, billing conflict, a second session, household succession, removal of receipts, private messages and visits, plus a failed photo deletion followed by successful retry. Local mail verification, three Python tests and npm audit passed. Six sessions completed 3,914 empty-list reads over 60 seconds, p95 28.5 ms. This is a small loopback regression measurement.
+
+### Acceptance evidence
+
+| Scenario | Observed |
+|---|---|
+| Tenant, reviewer and separate seeker | Tenant submitted a listing with rent, deposit, maintenance, furnishing, two images, ten included facilities and a rounded GPS pin. The reviewer approved it. |
+| Discovery and compatibility | The mobile-width seeker searched by locality and Wi-Fi, selected 1 km, opened the price marker and gallery, checked the fit explanation and sent a request. The tenant reviewed compatibility and accepted. |
+| Communication | Private messages flowed both ways. Separate Chrome processes exchanged audio and decoded video with synthetic inputs. Live coordinates changed, stop removed the recipient view and a snapshot was shared and revoked. |
+| Visit and agreement | The applicant requested a slot. The host accepted, granted directions and revoked the address. Both confirmed accommodation by private message. The tenant marked it filled and search no longer showed it. Confirmation is conversational, without a binding rental contract. |
+| Erasure | After the group flow, the tenant confirmed permanent deletion. The browser returned to sign-in. The former account received 401 and the seeker retained access with the connection removed. |
+| Browser scope | Chrome desktop and 390 px touch emulation passed, including GPS denial. The separate WebKit mobile viewport passed the non-call workflow. WebKit skipped media and temporary sharing. Tiles were blocked. No external provider was exercised. |
+| Accessibility | The expanded axe checks covered sign-up, profile, vacancy creation, review, discovery, detail, compatibility, conversation, calling, sharing, visits, groups, settings and deletion in Chrome. Twenty sampled checks passed in Chrome and fifteen in the mixed WebKit run. Manual keyboard and assistive technology testing is outstanding. |
+
+### Required physical and external checks
+
+Use two invited staging accounts on an Android phone and iPhone with current Chrome and Safari. Record OS, browser, time, and pass or fail without recording addresses, SDP, credentials or faces. Check camera and microphone deny, grant and revoke. Verify audio both ways, video orientation, camera switch, relay candidate type, Wi-Fi to cellular handover and reconnection or clean timeout. Verify backgrounding ends GPS, permission revocation, stop and expiration at 15, 30 and 60 minutes. Try VoiceOver and TalkBack on registration, navigation, upload, messages, visiting and deletion. Verify provider delivery and recovery per LAUNCH.md. None of these physical or external checks is claimed as passed.

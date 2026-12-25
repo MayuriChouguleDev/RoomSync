@@ -24,3 +24,5 @@
 .chat-main{overflow-y:auto}
 .chat-main .chat-messages{min-height:90px}
 @media(max-width:600px){.rtc-tools button{font-size:11px;padding:6px}.rtc-tools{gap:3px}.room-map{height:240px}.sharing{font-size:12px;padding:8px}.call-panel{padding:10px}.chat-main .rtc-tools svg{display:none}}
+
+.map-controls .btn:hover:not(:disabled) { background:#123f31; color:white; }

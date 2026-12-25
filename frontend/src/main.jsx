@@ -1690,7 +1690,7 @@ function App() {
                 </Button>
               </div>
               <ProfileEditor me={me} onSave={updateProfile} />
-              <div className="settings-actions"><a href="/legal.html#privacy" className="link-btn" target="_blank" rel="noreferrer">Privacy notice</a>{publicConfig.contactEmail&&<a className="link-btn" href={"mailto:"+publicConfig.contactEmail}>Contact support</a>}{!me.guest&&me.role!=="ADMIN"&&<Button variant="outline" className="danger-text" onClick={()=>setModal({kind:"deactivate"})}>Deactivate account</Button>}</div>
+              <div className="settings-actions"><a href="/legal.html#privacy" className="link-btn" target="_blank" rel="noreferrer">Privacy notice</a>{publicConfig.contactEmail&&<a className="link-btn" href={"mailto:"+publicConfig.contactEmail}>Contact support</a>}{!me.guest&&me.role!=="ADMIN"&&<Button variant="outline" className="danger-text" onClick={()=>setModal({kind:"deactivate"})}>Deactivate account</Button>}{!me.guest&&me.role==="USER"&&<Button variant="outline" className="danger-text" onClick={()=>setModal({kind:"erase"})}>Delete account permanently</Button>}</div>
             </>
           )}
           <footer>
@@ -1702,7 +1702,7 @@ function App() {
       {modal && (
         <Modal
           title={
-            modal.kind==="fit"?"Compatibility details":modal.kind==="deactivate"?"Deactivate account":modal.kind === "profile"
+            modal.kind==="erase"?"Permanent account deletion":modal.kind==="fit"?"Compatibility details":modal.kind==="deactivate"?"Deactivate account":modal.kind === "profile"
               ? "Flatmate profile"
               : modal.kind === "room"
                 ? "Room details"
@@ -1719,6 +1719,23 @@ function App() {
           onClose={() => setModal(null)}
           wide={["profile", "newRoom", "agreement"].includes(modal.kind)}
         >
+          {modal.kind==="erase"&&<form className="modal-form" onSubmit={async e=>{
+            e.preventDefault();
+            const form=e.currentTarget;
+            const submit=form.querySelector('button[type="submit"]');
+            submit.disabled=true;
+            try{
+              await api("/auth/delete",{method:"POST",body:Object.fromEntries(new FormData(form))});
+              window.location.replace("/");
+            }catch(err){form.elements.password.value="";submit.disabled=false;fail(err)}
+          }}>
+            <p>This permanently removes your profile, listings, photos, saved matches, visits, private conversations for both participants and your group messages. A remaining member takes over shared groups. All sessions end.</p>
+            <p>Resolve subscriptions first. Private storage cleanup and backup expiry may take longer. This cannot be undone.</p>
+            <Field label="Current password"><input required name="password" type="password" autoComplete="current-password"/></Field>
+            <Field label="Type DELETE MY ACCOUNT"><input name="confirm" required pattern="DELETE MY ACCOUNT" autoComplete="off"/></Field>
+            <div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setModal(null)}>Keep account</Button>
+              <Button type="submit" className="erase-submit">Permanently delete my data</Button></div>
+          </form>}
           {modal.kind==="deactivate"&&<form className="modal-form" onSubmit={async e=>{e.preventDefault();try{await api("/auth/deactivate",{method:"POST",body:Object.fromEntries(new FormData(e.target))});setModal(null);setMe(null);setResults([]);setMine(false);setMessages([]);setActiveChat(null);csrf="";setPeople([]);setRooms([]);setConnections([])}catch(err){fail(err)}}}><p>Your profile will no longer appear in search, your listings will be unlisted, and you will be signed out. Some records are retained for security and billing. Cancel paid subscriptions first.</p><Field label="Password"><input name="password" type="password" required/></Field><Field label="Type DEACTIVATE to confirm"><input name="confirm" required pattern="DEACTIVATE"/></Field><div className="modal-actions"><Button type="button" variant="outline" onClick={()=>setModal(null)}>Cancel</Button><Button>Deactivate</Button></div></form>}
           {modal.kind === "profile" &&
             (() => {

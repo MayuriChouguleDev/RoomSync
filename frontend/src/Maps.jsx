@@ -72,10 +72,40 @@ export function Picker({room}){
     <input type="hidden" name="mapLat" value={point?.[0]??""}/><input type="hidden" name="mapLng" value={point?.[1]??""}/>
   </fieldset>
 }
+function LocalitySearch({choose}){
+  const [text,setText]=useState(""),[results,setResults]=useState([]),[status,setStatus]=useState("");
+  const pending=useRef(null);
+  useEffect(()=>()=>pending.current?.abort(),[]);
+  if(!config.mapKey)return null;
+  async function lookup(){
+    pending.current?.abort();
+    const request=pending.current=new AbortController();
+    setResults([]);setStatus("Searching…");
+    try{
+      const url="https://api.maptiler.com/geocoding/"+encodeURIComponent(text.trim())+".json?"+
+        new URLSearchParams({key:config.mapKey,limit:"5",types:"locality,municipality,neighbourhood"});
+      const res=await fetch(url,{signal:request.signal,credentials:"omit"});
+      if(!res.ok)throw new Error();
+      const matches=(await res.json()).features.filter(f=>f.center?.length===2&&f.center.every(Number.isFinite));
+      setResults(matches);setStatus(matches.length?"Choose a search centre":"No matching areas");
+    }catch(err){if(!request.signal.aborted)setStatus("Area lookup unavailable. Select a point manually.")}
+  }
+  return <section>
+    <label className="field">Town or neighbourhood
+      <input maxLength={100} value={text} onChange={e=>{pending.current?.abort();setText(e.target.value);setResults([]);setStatus("")}}/>
+    </label>
+    <small>Search sends this area to MapTiler. Omit street addresses.</small>
+    <button className="btn outline" type="button" disabled={text.trim().length<2} onClick={lookup}>Search map</button>
+    <p role="status">{status}</p>
+    {results.map(f=><button type="button" className="link-btn" key={f.id} onClick={()=>{
+      choose([f.center[1],f.center[0]]);setResults([]);setStatus("");setText(f.place_name||f.text)
+    }}>{f.place_name||f.text}</button>)}
+  </section>
+}
 export function DiscoveryMap({rooms,point,setPoint,radius,setRadius,onOpen}){
   const [error,setError]=useState("");
   function choose(pos){setPoint(pos.map(v=>Number(v.toFixed(3))));setError("")}
-  return <div className="nearby"><div className="map-controls">
+  return <div className="nearby"><LocalitySearch choose={choose}/><div className="map-controls">
     <button className="btn" onClick={()=>locate(choose,setError)}>Use GPS nearby</button>
     {[1,5,10].map(n=><button key={n} aria-pressed={radius===n} onClick={()=>setRadius(n)}>{n} km</button>)}
     {point&&<button onClick={()=>setPoint(null)} className="link-btn">Clear location</button>}

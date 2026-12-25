@@ -18,7 +18,7 @@ public class RequestGuard extends OncePerRequestFilter{
  @Override protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain)throws ServletException,IOException{
     res.setHeader("X-Content-Type-Options","nosniff");res.setHeader("X-Frame-Options","DENY");res.setHeader("Referrer-Policy","strict-origin");
     res.setHeader("Permissions-Policy","camera=(self), microphone=(self), geolocation=(self)");
-    res.setHeader("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org https://api.maptiler.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+    res.setHeader("Content-Security-Policy","default-src 'self'; connect-src 'self' https://api.maptiler.com; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org https://api.maptiler.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
     if(req.isSecure())res.setHeader("Strict-Transport-Security","max-age=31536000");
     String path=req.getRequestURI(),method=req.getMethod();boolean unsafe=!Set.of("GET","HEAD","OPTIONS").contains(method);
     if(path.startsWith("/api/") && (path.contains(";") || path.contains("%") || path.contains("//"))){error(res,400,"Invalid path");return;}

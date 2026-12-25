@@ -2409,3 +2409,12 @@ img {
 .page-heading .eyebrow { color: #386349; }
 
 .room-content .muted.small, .room-content > p { color: #405949; }
+
+/* Readable secondary text on registration and workspace forms. */
+:root { --muted: #485e52; }
+.auth-form p, .auth-form .consent-check, .field .field-hint, .app-shell table th,
+.app-shell .market-badge, .app-shell .market-badge.wait, .app-shell .form-grid label,
+.app-shell .muted { color: #405949; }
+.app-shell .market-badge.wait { color:#684500; }
+
+.btn.erase-submit, .btn.erase-submit:hover:not(:disabled) { color:white; background:#8d302b; border-color:#8d302b; }
