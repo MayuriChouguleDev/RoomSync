@@ -83,10 +83,13 @@ function LocalitySearch({choose}){
     setResults([]);setStatus("Searching…");
     try{
       const url="https://api.maptiler.com/geocoding/"+encodeURIComponent(text.trim())+".json?"+
-        new URLSearchParams({key:config.mapKey,limit:"5",types:"locality,municipality,neighbourhood"});
+        new URLSearchParams({key:config.mapKey,limit:"5",types:"locality,municipality"});
       const res=await fetch(url,{signal:request.signal,credentials:"omit"});
       if(!res.ok)throw new Error();
-      const matches=(await res.json()).features.filter(f=>f.center?.length===2&&f.center.every(Number.isFinite));
+      const matches=(await res.json()).features
+        .map(f=>({...f,center:f.center??f.geometry?.coordinates}))
+        .filter(f=>Array.isArray(f.center)&&f.center.length===2&&f.center.every(Number.isFinite)
+          &&Math.abs(f.center[0])<=180&&Math.abs(f.center[1])<=90);
       setResults(matches);setStatus(matches.length?"Choose a search centre":"No matching areas");
     }catch(err){if(!request.signal.aborted)setStatus("Area lookup unavailable. Select a point manually.")}
   }

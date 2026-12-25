@@ -97,3 +97,11 @@ The deletion build passed 24 tests in each Maven run with H2 and PostgreSQL 16.4
 ### Required physical and external checks
 
 Use two invited staging accounts on an Android phone and iPhone with current Chrome and Safari. Record OS, browser, time, and pass or fail without recording addresses, SDP, credentials or faces. Check camera and microphone deny, grant and revoke. Verify audio both ways, video orientation, camera switch, relay candidate type, Wi-Fi to cellular handover and reconnection or clean timeout. Verify backgrounding ends GPS, permission revocation, stop and expiration at 15, 30 and 60 minutes. Try VoiceOver and TalkBack on registration, navigation, upload, messages, visiting and deletion. Verify provider delivery and recovery per LAUNCH.md. None of these physical or external checks is claimed as passed.
+
+### Release verification · 25 December
+
+[Run 51794694126](https://github.com/MayuriChouguleDev/RoomSync/actions/runs/51794694126) passed application and container jobs for 80dd5a4. Trivy found zero high or critical matches for the Ubuntu image and JAR. Gitleaks reported no findings across seven commits through that revision. The private promotion script confirmed a passing run in dry-run mode without accessing a deploy hook.
+
+On the V12 disposable database pg_dump and pg_restore completed successfully. Both databases contained 22 accounts, two listings, one visit, zero pending media jobs and one rooms_nearby index. This tests logical recovery and selected counts, without establishing off-site restore times or provider deletion.
+
+With ROOMSYNC_INTERRUPT=1, run python tests/vacancy_browser.py for the additional Chrome check. Media denial returned NotAllowedError and closed the call. Interrupting the live signalling socket removed the recipient position and stopped sharing. After reconnect, a new voice call exchanged live audio. This does not exercise carrier handover or automatic recovery of an ongoing call. For the distinct mobile WebKit path install Playwright WebKit and use ROOMSYNC_WEBKIT=1. Unset both flags for normal full Chrome acceptance.

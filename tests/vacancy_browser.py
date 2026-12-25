@@ -45,6 +45,10 @@ def account(browser,name,width):
     page.on("pageerror",lambda error:errors.append(error.stack or str(error)))
     page.set_default_timeout(12000)
     page.add_init_script("""{
+        const RealSocket=window.WebSocket;
+        window.WebSocket=class extends RealSocket {
+            constructor(...args){super(...args);if(this.url.endsWith("/private-events"))window.qaSocket=this}
+        };
         const NativePeer = window.RTCPeerConnection;
         if(NativePeer) window.RTCPeerConnection = class extends NativePeer {
             constructor(...args){super(...args); window.lastPeer=this}
@@ -141,6 +145,32 @@ def exercise(browser,mobile):
         button(sender,"Send message")
         recipient.locator(".chat-messages .theirs").filter(has_text=text).wait_for(timeout=12000)
     check_accessibility(a)
+    if not webkit and os.getenv("ROOMSYNC_INTERRUPT")=="1":
+        b.context.clear_permissions()
+        b.context.grant_permissions(["geolocation"])
+        button(a,"Video call")
+        button(b,"Accept call")
+        b.get_by_text("Camera or microphone permission denied",exact=False).first.wait_for()
+        a.locator(".call-panel").wait_for(state="hidden")
+        print("Media permission denied cleanly",flush=True)
+        b.context.grant_permissions(["geolocation","camera","microphone"])
+        button(b,"Share location")
+        button(b,"Start sharing")
+        a.locator(".location-card").wait_for()
+        b.evaluate("window.qaSocket.close(4001)")
+        a.locator(".location-card").wait_for(state="hidden")
+        b.get_by_role("button",name="Stop sharing").wait_for(state="hidden")
+        expect(b.get_by_role("button",name="Voice call")).to_be_enabled(timeout=16000)
+        assert a.locator(".location-card").count()==0
+        button(b,"Voice call")
+        button(a,"Accept call")
+        for page in (a,b):
+            page.locator(".call-panel").get_by_text("Connected",exact=True).wait_for(timeout=45000)
+            page.wait_for_function("() => document.querySelector('.remote-view')?.srcObject?.getAudioTracks().some(t=>t.readyState==='live'&&!t.muted)")
+        button(b,"End call")
+        assert not errors,errors
+        print("Socket interruption revoked sharing, reconnected, then voice passed",flush=True)
+        return
     if not webkit:
         print("Checking RTC and sharing",flush=True)
         for mode in ["Voice call","Video call"]:
